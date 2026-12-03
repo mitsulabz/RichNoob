@@ -53,7 +53,12 @@ async function req(token: string, path: string, init: RequestInit = {}) {
     const txt = await r.text();
     throw new Error(r.status === 404 ? 'Tables absentes : exécute richnoob_setup.sql' : txt || `Erreur ${r.status}`);
   }
-  return r.status === 204 ? null : r.json();
+  /* Réponse sans contenu (Prefer: return=minimal renvoie un corps vide avec un 201) :
+     la lire comme du JSON échoue — « The string did not match the expected pattern »
+     sur Safari. On ne tente la conversion que s'il y a vraiment quelque chose. */
+  const txt = await r.text();
+  if (!txt) return null;
+  try { return JSON.parse(txt); } catch { return null; }
 }
 
 // Suis-je autorisé ? (table richnoob_members, remplie dans Supabase)

@@ -7,7 +7,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.0';
+  const BUILD = 'V1.1';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
