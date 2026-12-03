@@ -1,0 +1,121 @@
+/* Accès Supabase — même projet que FitProX : les comptes existants se reconnectent ici.
+   La clé « anon » est publique par conception ; ce sont les règles d'accès (RLS) côté
+   base qui protègent les données, et seules les personnes inscrites dans richnoob_members
+   voient le budget. */
+const SUPABASE_URL = 'https://arydsxswhbgpfayjgtak.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFyeWRzeHN3aGJncGZheWpndGFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzODU1NzcsImV4cCI6MjA5Njk2MTU3N30.JwhGPqopTzi74jv-1zM5JSOAZ0O78p1Q667pB4ZMcH8';
+
+const headers = (token?: string) => ({
+  'Content-Type': 'application/json',
+  'apikey': SUPABASE_ANON,
+  ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+});
+
+export interface Session {
+  access_token: string;
+  refresh_token: string;
+  user: { id: string; email: string };
+}
+
+export interface Purchase {
+  id: string;
+  ym: string;
+  name: string;
+  amount: number;
+  at: string;
+  user_id: string | null;
+  author?: string;
+}
+
+export async function signIn(email: string, password: string): Promise<Session> {
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST', headers: headers(), body: JSON.stringify({ email, password }),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error_description || d.msg || 'Connexion impossible');
+  return d as Session;
+}
+
+export async function refreshToken(refresh_token: string): Promise<Session> {
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST', headers: headers(), body: JSON.stringify({ refresh_token }),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error('Session expirée');
+  return d as Session;
+}
+
+async function req(token: string, path: string, init: RequestInit = {}) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...init, headers: { ...headers(token), ...(init.headers ?? {}) },
+  });
+  if (!r.ok) {
+    const txt = await r.text();
+    throw new Error(r.status === 404 ? 'Tables absentes : exécute richnoob_setup.sql' : txt || `Erreur ${r.status}`);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+// Suis-je autorisé ? (table richnoob_members, remplie dans Supabase)
+export async function isMember(token: string): Promise<boolean> {
+  try {
+    const rows = await req(token, 'richnoob_members?select=user_id&limit=1');
+    return Array.isArray(rows) && rows.length > 0;
+  } catch { return false; }
+}
+
+export async function loadMonth(token: string, ym: string): Promise<{ budget: number | null }> {
+  const rows = await req(token, `richnoob_months?select=budget&ym=eq.${ym}&limit=1`);
+  return { budget: rows?.[0] ? +rows[0].budget : null };
+}
+
+// Budget d'un mois, du plus récent au plus ancien (pour l'historique et la reprise du mois précédent)
+export async function loadMonths(token: string): Promise<{ ym: string; budget: number }[]> {
+  const rows = await req(token, 'richnoob_months?select=ym,budget&order=ym.desc&limit=24');
+  return (rows ?? []).map((r: any) => ({ ym: r.ym, budget: +r.budget }));
+}
+
+export async function setBudget(token: string, ym: string, budget: number) {
+  await req(token, 'richnoob_months?on_conflict=ym', {
+    method: 'POST',
+    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ ym, budget, updated_at: new Date().toISOString() }),
+  });
+}
+
+export async function loadPurchases(token: string, ym: string): Promise<Purchase[]> {
+  const rows = await req(token, `richnoob_purchases?select=id,ym,name,amount,at,user_id&ym=eq.${ym}&order=at.desc,id.desc`);
+  return (rows ?? []).map((r: any) => ({ ...r, amount: +r.amount }));
+}
+
+// Totaux par mois, calculés côté client sur les achats des 12 derniers mois
+export async function loadRecentPurchases(token: string, fromYm: string): Promise<Purchase[]> {
+  const rows = await req(token, `richnoob_purchases?select=ym,amount&ym=gte.${fromYm}`);
+  return (rows ?? []).map((r: any) => ({ ...r, amount: +r.amount }));
+}
+
+export async function addPurchase(token: string, p: { ym: string; name: string; amount: number; at: string }) {
+  await req(token, 'richnoob_purchases', {
+    method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify(p),
+  });
+}
+
+export async function updatePurchase(token: string, id: string, patch: Record<string, unknown>) {
+  await req(token, `richnoob_purchases?id=eq.${id}`, {
+    method: 'PATCH', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify(patch),
+  });
+}
+
+export async function deletePurchase(token: string, id: string) {
+  await req(token, `richnoob_purchases?id=eq.${id}`, { method: 'DELETE', headers: { 'Prefer': 'return=minimal' } });
+}
+
+// Qui est qui : table profiles, déjà remplie par FitProX (email par utilisateur)
+export async function loadProfiles(token: string): Promise<Record<string, string>> {
+  try {
+    const rows = await req(token, 'profiles?select=user_id,email');
+    const out: Record<string, string> = {};
+    for (const r of rows ?? []) out[r.user_id] = r.email;
+    return out;
+  } catch { return {}; }
+}

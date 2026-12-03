@@ -1,0 +1,269 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { session, persistSession, theme } from './store';
+  import {
+    loadMonth, loadMonths, setBudget, loadPurchases, loadRecentPurchases,
+    addPurchase, updatePurchase, deletePurchase, loadProfiles, refreshToken, isMember,
+    type Purchase,
+  } from './supabase';
+
+  const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const labelOf = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${MOIS[m - 1]} ${y}`; };
+  const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  const eur = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+
+  const thisYm = ymOf(new Date());
+  let ym = $state(thisYm);
+  let budget = $state<number | null>(null);
+  let purchases = $state<Purchase[]>([]);
+  let months = $state<{ ym: string; budget: number }[]>([]);
+  let monthTotals = $state<Record<string, number>>({});
+  let profiles = $state<Record<string, string>>({});
+  let allowed = $state(true);
+  let err = $state('');
+  let busy = $state(false);
+
+  let name = $state('');
+  let amount = $state('');
+  let editBudget = $state(false);
+  let budgetDraft = $state('');
+
+  const spent = $derived(purchases.reduce((s, p) => s + p.amount, 0));
+  const left = $derived((budget ?? 0) - spent);
+  const pct = $derived(budget && budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0);
+  const prevBudget = $derived(months.find((m) => m.ym < ym)?.budget ?? null);
+  const who = (p: Purchase) => {
+    const mail = p.user_id ? profiles[p.user_id] : '';
+    return mail ? mail.split('@')[0] : '';
+  };
+
+  // Le jeton expire : on le rafraîchit avant les appels, sinon tout échoue en silence
+  async function token(): Promise<string> {
+    const s = $session;
+    if (!s) throw new Error('Non connecté');
+    try {
+      const fresh = await refreshToken(s.refresh_token);
+      persistSession(fresh);
+      return fresh.access_token;
+    } catch { return s.access_token; }
+  }
+
+  async function load(showErr = true) {
+    try {
+      const tk = await token();
+      allowed = await isMember(tk);
+      if (!allowed) return;
+      const [m, p, ms, prof] = await Promise.all([
+        loadMonth(tk, ym), loadPurchases(tk, ym), loadMonths(tk), loadProfiles(tk),
+      ]);
+      budget = m.budget; purchases = p; months = ms; profiles = prof;
+      const from = `${new Date().getFullYear() - 1}-01`;
+      const recent = await loadRecentPurchases(tk, from);
+      const tot: Record<string, number> = {};
+      for (const r of recent) tot[r.ym] = (tot[r.ym] ?? 0) + r.amount;
+      monthTotals = tot;
+      err = '';
+    } catch (e: unknown) {
+      if (showErr) err = e instanceof Error ? e.message : 'Erreur de chargement';
+    }
+  }
+
+  onMount(() => {
+    load();
+    // l'autre personne ajoute des achats de son côté : on resynchronise régulièrement
+    const iv = setInterval(() => load(false), 30000);
+    const onFocus = () => load(false);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
+  });
+
+  function shiftMonth(delta: number) {
+    const [y, m] = ym.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    ym = ymOf(d);
+    budget = null; purchases = [];
+    load();
+  }
+
+  async function saveBudget() {
+    const v = parseFloat(budgetDraft.replace(',', '.'));
+    if (!isFinite(v) || v < 0) { err = 'Montant invalide'; return; }
+    busy = true;
+    try { await setBudget(await token(), ym, +v.toFixed(2)); budget = +v.toFixed(2); editBudget = false; err = ''; }
+    catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
+    finally { busy = false; }
+  }
+
+  async function add() {
+    const v = parseFloat(amount.replace(',', '.'));
+    if (!name.trim() || !isFinite(v) || v <= 0) { err = 'Nom et montant requis'; return; }
+    busy = true;
+    try {
+      await addPurchase(await token(), { ym, name: name.trim().slice(0, 120), amount: +v.toFixed(2), at: ym === thisYm ? todayIso() : `${ym}-01` });
+      name = ''; amount = ''; err = '';
+      await load();
+    } catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
+    finally { busy = false; }
+  }
+
+  async function remove(p: Purchase) {
+    if (!confirm(`Supprimer « ${p.name} » (${eur(p.amount)}) ?`)) return;
+    busy = true;
+    try { await deletePurchase(await token(), p.id); await load(); }
+    catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
+    finally { busy = false; }
+  }
+
+  async function rename(p: Purchase) {
+    const nn = prompt('Nom de la dépense', p.name);
+    if (nn == null) return;
+    const na = prompt('Montant en €', String(p.amount).replace('.', ','));
+    if (na == null) return;
+    const v = parseFloat(na.replace(',', '.'));
+    if (!nn.trim() || !isFinite(v) || v <= 0) { err = 'Nom et montant requis'; return; }
+    busy = true;
+    try { await updatePurchase(await token(), p.id, { name: nn.trim().slice(0, 120), amount: +v.toFixed(2) }); await load(); }
+    catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
+    finally { busy = false; }
+  }
+</script>
+
+<div class="page">
+  <header>
+    <div class="brand">RichNoob</div>
+    <div class="hactions">
+      <button class="icon" onclick={() => theme.update((t) => (t === 'dark' ? 'light' : 'dark'))} aria-label="Thème">
+        {$theme === 'dark' ? '☀︎' : '☾'}
+      </button>
+      <button class="icon" onclick={() => persistSession(null)} aria-label="Se déconnecter">⎋</button>
+    </div>
+  </header>
+
+  {#if !allowed}
+    <div class="card notice">
+      <b>Compte non autorisé.</b>
+      <p class="caption">Ce budget est réservé aux personnes inscrites dans la table <code>richnoob_members</code>. Ajoute cet utilisateur dans Supabase pour lui ouvrir l'accès.</p>
+      <p class="caption">Connecté en tant que {$session?.user?.email}</p>
+    </div>
+  {:else}
+    <div class="monthbar">
+      <button class="icon" onclick={() => shiftMonth(-1)} aria-label="Mois précédent">‹</button>
+      <span class="month">{labelOf(ym)}</span>
+      <button class="icon" onclick={() => shiftMonth(1)} disabled={ym >= thisYm} aria-label="Mois suivant">›</button>
+    </div>
+
+    <div class="card hero">
+      <div class="lab">Reste à dépenser</div>
+      <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
+      <div class="bar"><div class="fill" style="width:{pct}%;background:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}"></div></div>
+      <div class="sub">
+        <span>{eur(spent)} dépensés</span>
+        {#if editBudget}
+          <span class="binline">
+            <input type="number" inputmode="decimal" step="0.01" min="0" bind:value={budgetDraft} placeholder="budget" />
+            <button class="mini" onclick={saveBudget} disabled={busy}>✓</button>
+            <button class="mini ghost" onclick={() => (editBudget = false)}>✕</button>
+          </span>
+        {:else}
+          <button class="budget-btn" onclick={() => { editBudget = true; budgetDraft = String(budget ?? prevBudget ?? ''); }}>
+            {budget == null ? 'définir le budget du mois' : `sur ${eur(budget)}`} ✎
+          </button>
+        {/if}
+      </div>
+      {#if budget == null && prevBudget != null}
+        <button class="reuse" onclick={() => { budgetDraft = String(prevBudget); saveBudget(); }} disabled={busy}>
+          Reprendre le budget du mois précédent ({eur(prevBudget)})
+        </button>
+      {/if}
+    </div>
+
+    <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
+      <input class="nm" type="text" placeholder="Dépense (ex : courses)" bind:value={name} />
+      <input class="am" type="number" inputmode="decimal" step="0.01" min="0" placeholder="€" bind:value={amount} />
+      <button class="add" type="submit" disabled={busy || !name.trim() || !amount}>+</button>
+    </form>
+
+    {#if err}<div class="err">{err}</div>{/if}
+
+    <div class="section-title">{purchases.length} dépense{purchases.length > 1 ? 's' : ''}</div>
+    <div class="list">
+      {#each purchases as p (p.id)}
+        <div class="row">
+          <button class="rinfo" onclick={() => rename(p)}>
+            <span class="rname">{p.name}</span>
+            <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
+          </button>
+          <span class="ramount">{eur(p.amount)}</span>
+          <button class="del" onclick={() => remove(p)} aria-label="Supprimer">✕</button>
+        </div>
+      {/each}
+      {#if !purchases.length}
+        <div class="empty">Aucune dépense ce mois-ci.</div>
+      {/if}
+    </div>
+
+    {#if months.length}
+      <div class="section-title">Mois précédents</div>
+      <div class="list">
+        {#each months.filter((m) => m.ym !== ym).slice(0, 6) as m (m.ym)}
+          {@const dep = monthTotals[m.ym] ?? 0}
+          <button class="row past" onclick={() => { ym = m.ym; load(); }}>
+            <span class="rinfo">
+              <span class="rname">{labelOf(m.ym)}</span>
+              <span class="rsub">{eur(dep)} sur {eur(m.budget)}</span>
+            </span>
+            <span class="ramount" style="color:{m.budget - dep < 0 ? 'var(--c-red)' : 'var(--c-green)'}">{eur(m.budget - dep)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+.page { max-width:560px; margin:0 auto; padding:max(16px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)); }
+header { display:flex; align-items:center; justify-content:space-between; padding:6px 0 14px; }
+.brand { font-size:20px; font-weight:700; letter-spacing:-0.5px; color:var(--c-text); }
+.hactions { display:flex; gap:6px; }
+.icon { width:34px; height:34px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface); color:var(--c-text2); font-size:15px; cursor:pointer; font-family:var(--font); }
+.icon:disabled { opacity:.35; cursor:default; }
+.monthbar { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; }
+.month { font-size:15px; font-weight:600; color:var(--c-text); text-transform:capitalize; min-width:150px; text-align:center; }
+.card { background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-lg); padding:18px; }
+.hero { display:flex; flex-direction:column; gap:8px; }
+.lab { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--c-text3); }
+.big { font-size:40px; font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
+.bar { height:8px; border-radius:6px; background:var(--c-surface2); overflow:hidden; }
+.fill { height:100%; border-radius:6px; transition:width .25s; }
+.sub { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; color:var(--c-text2); flex-wrap:wrap; }
+.budget-btn { border:none; background:none; color:var(--c-text2); font-size:13px; cursor:pointer; font-family:var(--font); text-decoration:underline; }
+.binline { display:flex; align-items:center; gap:6px; }
+.binline input { width:110px; padding:7px 9px; border:1px solid var(--c-border); border-radius:9px; background:var(--c-bg); color:var(--c-text); font-size:15px; text-align:right; font-family:var(--font); }
+.mini { border:none; border-radius:8px; background:var(--c-accent); color:var(--c-accent-fg); font-size:13px; font-weight:600; padding:7px 10px; cursor:pointer; font-family:var(--font); }
+.mini.ghost { background:var(--c-surface2); color:var(--c-text2); }
+.reuse { margin-top:4px; border:1px dashed var(--c-accent); border-radius:var(--r-md); background:transparent; color:var(--c-accent); font-size:13px; font-weight:600; padding:10px; cursor:pointer; font-family:var(--font); }
+.addrow { display:flex; gap:8px; margin:14px 0 4px; }
+.addrow input { padding:12px; border:1px solid var(--c-border); border-radius:var(--r-md); background:var(--c-surface); color:var(--c-text); font-size:16px; font-family:var(--font); min-width:0; }
+.addrow input:focus { outline:none; border-color:var(--c-accent); }
+.nm { flex:1; }
+.am { width:92px; text-align:right; }
+.add { width:48px; border:none; border-radius:var(--r-md); background:var(--c-accent); color:var(--c-accent-fg); font-size:22px; font-weight:300; cursor:pointer; flex-shrink:0; }
+.add:disabled { opacity:.4; cursor:default; }
+.section-title { font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.06em; color:var(--c-text3); margin:18px 0 8px; }
+.list { display:flex; flex-direction:column; gap:6px; }
+.row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }
+.row.past { cursor:pointer; }
+.rinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; border:0; background:none; padding:0; text-align:left; font-family:var(--font); color:inherit; cursor:pointer; }
+.rname { font-size:14px; font-weight:500; color:var(--c-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rsub { font-size:11px; color:var(--c-text3); }
+.past .rname { text-transform:capitalize; }
+.ramount { font-size:15px; font-weight:600; color:var(--c-text); font-variant-numeric:tabular-nums; flex-shrink:0; }
+.del { width:30px; height:30px; border:none; border-radius:50%; background:var(--c-surface2); color:var(--c-text3); font-size:13px; cursor:pointer; flex-shrink:0; }
+.empty { text-align:center; color:var(--c-text3); font-size:13px; padding:26px 0; }
+.err { font-size:13px; color:var(--c-red); padding:8px 2px; }
+.notice { display:flex; flex-direction:column; gap:8px; }
+.caption { font-size:13px; color:var(--c-text2); line-height:1.5; }
+code { background:var(--c-surface2); border-radius:5px; padding:1px 5px; font-size:12px; }
+</style>

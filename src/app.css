@@ -1,0 +1,50 @@
+/* ── RichNoob — mêmes couleurs que FitProX ── */
+:root {
+  --c-bg:        #f5f5f3;
+  --c-surface:   #ffffff;
+  --c-surface2:  #eeecea;
+  --c-border:    rgba(0,0,0,0.08);
+  --c-text:      #1a1a1a;
+  --c-text2:     #6b6b6b;
+  --c-text3:     #aaaaaa;
+  --c-accent:    #1f9d55;
+  --c-accent-fg: #ffffff;
+  --c-green:     #16a34a;
+  --c-red:       #dc2626;
+
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --c-bg:        #0d0d0d;
+  --c-surface:   #1a1a1a;
+  --c-surface2:  #242424;
+  --c-border:    rgba(255,255,255,0.07);
+  --c-text:      #f0f0f0;
+  --c-text2:     #888888;
+  --c-text3:     #555555;
+  --c-accent:    #d4f53c;
+  --c-accent-fg: #0d0d0d;
+  --c-green:     #4ade80;
+  --c-red:       #f87171;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+  font-family: var(--font);
+  background: var(--c-bg);
+  color: var(--c-text);
+  -webkit-font-smoothing: antialiased;
+  font-size: 16px;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 100dvh;
+}
+
+button { font-family: var(--font); }
