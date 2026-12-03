@@ -12,6 +12,12 @@
   const labelOf = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${MOIS[m - 1]} ${y}`; };
   const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
   const eur = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  // Svelte convertit la valeur d'un champ « number » en nombre : on accepte les deux formes
+  const num = (v: unknown): number => {
+    if (typeof v === 'number') return v;
+    const x = parseFloat(String(v ?? '').replace(',', '.'));
+    return isFinite(x) ? x : NaN;
+  };
 
   const thisYm = ymOf(new Date());
   let ym = $state(thisYm);
@@ -25,9 +31,9 @@
   let busy = $state(false);
 
   let name = $state('');
-  let amount = $state('');
+  let amount = $state<string | number>('');
   let editBudget = $state(false);
-  let budgetDraft = $state('');
+  let budgetDraft = $state<string | number>('');
 
   const spent = $derived(purchases.reduce((s, p) => s + p.amount, 0));
   const left = $derived((budget ?? 0) - spent);
@@ -88,7 +94,7 @@
   }
 
   async function saveBudget() {
-    const v = parseFloat(budgetDraft.replace(',', '.'));
+    const v = num(budgetDraft);
     if (!isFinite(v) || v < 0) { err = 'Montant invalide'; return; }
     busy = true;
     try { await setBudget(await token(), ym, +v.toFixed(2)); budget = +v.toFixed(2); editBudget = false; err = ''; }
@@ -97,7 +103,7 @@
   }
 
   async function add() {
-    const v = parseFloat(amount.replace(',', '.'));
+    const v = num(amount);
     if (!name.trim() || !isFinite(v) || v <= 0) { err = 'Nom et montant requis'; return; }
     busy = true;
     try {
@@ -121,7 +127,7 @@
     if (nn == null) return;
     const na = prompt('Montant en €', String(p.amount).replace('.', ','));
     if (na == null) return;
-    const v = parseFloat(na.replace(',', '.'));
+    const v = num(na);
     if (!nn.trim() || !isFinite(v) || v <= 0) { err = 'Nom et montant requis'; return; }
     busy = true;
     try { await updatePurchase(await token(), p.id, { name: nn.trim().slice(0, 120), amount: +v.toFixed(2) }); await load(); }
@@ -162,7 +168,7 @@
         <span>{eur(spent)} dépensés</span>
         {#if editBudget}
           <span class="binline">
-            <input type="number" inputmode="decimal" step="0.01" min="0" bind:value={budgetDraft} placeholder="budget" />
+            <input type="text" inputmode="decimal" bind:value={budgetDraft} placeholder="budget" />
             <button class="mini" onclick={saveBudget} disabled={busy}>✓</button>
             <button class="mini ghost" onclick={() => (editBudget = false)}>✕</button>
           </span>
@@ -173,7 +179,7 @@
         {/if}
       </div>
       {#if budget == null && prevBudget != null}
-        <button class="reuse" onclick={() => { budgetDraft = String(prevBudget); saveBudget(); }} disabled={busy}>
+        <button class="reuse" onclick={() => { budgetDraft = prevBudget; saveBudget(); }} disabled={busy}>
           Reprendre le budget du mois précédent ({eur(prevBudget)})
         </button>
       {/if}
@@ -181,7 +187,7 @@
 
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input class="nm" type="text" placeholder="Dépense (ex : courses)" bind:value={name} />
-      <input class="am" type="number" inputmode="decimal" step="0.01" min="0" placeholder="€" bind:value={amount} />
+      <input class="am" type="text" inputmode="decimal" placeholder="€" bind:value={amount} />
       <button class="add" type="submit" disabled={busy || !name.trim() || !amount}>+</button>
     </form>
 
