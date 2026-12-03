@@ -7,6 +7,19 @@
     type Purchase,
   } from './supabase';
 
+  const BUILD = 'V1.0';
+  /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
+     de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
+  async function hardReload() {
+    try {
+      const regs = await navigator.serviceWorker?.getRegistrations?.();
+      await Promise.all((regs ?? []).map((r) => r.update()));
+    } catch {}
+    const u = new URL(location.href);
+    u.searchParams.set('r', String(Date.now()));
+    location.replace(u.toString());
+  }
+
   const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   const labelOf = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${MOIS[m - 1]} ${y}`; };
@@ -138,7 +151,11 @@
 
 <div class="page">
   <header>
-    <div class="brand">RichNoob</div>
+    <div class="brand">RichNoob<span class="build">{BUILD}</span>
+      <button class="reload" onclick={hardReload} aria-label="Recharger l'app" title="Recharger">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+    </div>
     <div class="hactions">
       <button class="icon" onclick={() => theme.update((t) => (t === 'dark' ? 'light' : 'dark'))} aria-label="Thème">
         {$theme === 'dark' ? '☀︎' : '☾'}
@@ -231,7 +248,10 @@
 <style>
 .page { max-width:560px; margin:0 auto; padding:max(16px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)); }
 header { display:flex; align-items:center; justify-content:space-between; padding:6px 0 14px; }
-.brand { font-size:20px; font-weight:700; letter-spacing:-0.5px; color:var(--c-text); }
+.brand { font-size:20px; font-weight:700; letter-spacing:-0.5px; color:var(--c-text); display:flex; align-items:center; gap:7px; }
+.build { font-size:11px; font-weight:500; color:var(--c-text3); letter-spacing:0; }
+.reload { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--c-text3); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.reload:active { background:var(--c-surface2); color:var(--c-text); }
 .hactions { display:flex; gap:6px; }
 .icon { width:34px; height:34px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface); color:var(--c-text2); font-size:15px; cursor:pointer; font-family:var(--font); }
 .icon:disabled { opacity:.35; cursor:default; }
