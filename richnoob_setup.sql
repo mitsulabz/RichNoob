@@ -62,8 +62,9 @@ create policy "rn_purchases_all" on public.richnoob_purchases for all to authent
 -- 5) Autoriser les deux personnes. Remplace les emails, puis Run.
 insert into public.richnoob_members (user_id, email)
 select u.id, u.email from auth.users u
-where u.email in ('louis16op@gmail.com', 'EMAIL_DU_DEUXIEME_UTILISATEUR')
+where u.email in ('charlysurtwitch@gmail.com', 'ninagundaz2@gmail.com')
 on conflict (user_id) do nothing;
 
--- 6) Vérification : doit lister les personnes autorisées.
+-- 6) Vérification : doit lister DEUX personnes. Si une manque, c'est que son compte
+--    n'existe pas encore dans Supabase : qu'elle se crée d'abord un compte, puis relance ce script.
 select m.email, m.created_at from public.richnoob_members m order by m.created_at;
