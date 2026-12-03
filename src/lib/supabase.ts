@@ -89,7 +89,9 @@ export async function setBudget(token: string, ym: string, budget: number) {
 }
 
 export async function loadPurchases(token: string, ym: string): Promise<Purchase[]> {
-  const rows = await req(token, `richnoob_purchases?select=id,ym,name,amount,at,user_id&ym=eq.${ym}&order=at.desc,id.desc`);
+  // tri par date d'ajout réelle : deux dépenses du même jour gardent leur ordre de saisie,
+  // la plus récente en tête (l'identifiant est aléatoire, il ne dit rien de l'ancienneté)
+  const rows = await req(token, `richnoob_purchases?select=id,ym,name,amount,at,user_id,created_at&ym=eq.${ym}&order=created_at.desc`);
   return (rows ?? []).map((r: any) => ({ ...r, amount: +r.amount }));
 }
 
