@@ -7,7 +7,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.5';
+  const BUILD = 'V1.6';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -182,6 +182,10 @@
   /* Supprimer dans une catégorie : on choisit les lignes à retirer plutôt que de tout
      effacer d'un bloc. Vider entièrement une catégorie retire aussi son marque-place. */
   let showThemes = $state(false);
+  // la déconnexion oblige à ressaisir le mot de passe : on confirme avant
+  function signOut() {
+    if (confirm('Se déconnecter ? Il faudra retaper ton mot de passe pour revenir.')) persistSession(null);
+  }
   let delCat = $state<(Line & { kind: 'cat' }) | null>(null);
   let delSel = $state<Record<string, boolean>>({});
   const delCount = $derived(Object.values(delSel).filter(Boolean).length);
@@ -228,7 +232,7 @@
     </div>
     <div class="hactions">
       <button class="icon" onclick={() => (showThemes = true)} aria-label="Changer de couleurs">◑</button>
-      <button class="icon" onclick={() => persistSession(null)} aria-label="Se déconnecter">⎋</button>
+      <button class="icon" onclick={signOut} aria-label="Se déconnecter">⎋</button>
     </div>
   </header>
 
