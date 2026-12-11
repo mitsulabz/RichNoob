@@ -7,7 +7,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.2';
+  const BUILD = 'V1.3';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -47,6 +47,38 @@
   let amount = $state<string | number>('');
   let editBudget = $state(false);
   let budgetDraft = $state<string | number>('');
+
+  /* Catégories : un nom saisi « prag/essence » range la dépense dans la catégorie
+     « prag ». Rien à stocker de plus, la catégorie vit dans le nom — l'historique
+     existant reste donc lisible tel quel. */
+  const splitName = (n: string) => {
+    const i = String(n ?? '').indexOf('/');
+    if (i <= 0) return { cat: '', label: String(n ?? '') };
+    const cat = n.slice(0, i).trim();
+    const label = n.slice(i + 1).trim();
+    return cat ? { cat, label: label || cat } : { cat: '', label: n };
+  };
+
+  type Line = { kind: 'one'; p: Purchase } | { kind: 'cat'; cat: string; items: Purchase[]; total: number };
+  // les dépenses arrivent déjà de la plus récente à la plus ancienne : une catégorie
+  // se place donc à la position de son ajout le plus récent
+  const lines = $derived.by<Line[]>(() => {
+    const out: Line[] = [];
+    const seen = new Map<string, Line & { kind: 'cat' }>();
+    for (const p of purchases) {
+      const { cat } = splitName(p.name);
+      if (!cat) { out.push({ kind: 'one', p }); continue; }
+      const key = cat.toLowerCase();
+      const hit = seen.get(key);
+      if (hit) { hit.items.push(p); hit.total += p.amount; continue; }
+      const line: Line & { kind: 'cat' } = { kind: 'cat', cat, items: [p], total: p.amount };
+      seen.set(key, line);
+      out.push(line);
+    }
+    return out;
+  });
+  let openCats = $state<Record<string, boolean>>({});
+  const toggleCat = (c: string) => (openCats = { ...openCats, [c.toLowerCase()]: !openCats[c.toLowerCase()] });
 
   const spent = $derived(purchases.reduce((s, p) => s + p.amount, 0));
   const left = $derived((budget ?? 0) - spent);
@@ -212,15 +244,39 @@
 
     <div class="section-title">{purchases.length} dépense{purchases.length > 1 ? 's' : ''}</div>
     <div class="list">
-      {#each purchases as p (p.id)}
-        <div class="row">
-          <button class="rinfo" onclick={() => rename(p)}>
-            <span class="rname">{p.name}</span>
-            <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
+      {#each lines as l (l.kind === 'one' ? l.p.id : 'cat:' + l.cat.toLowerCase())}
+        {#if l.kind === 'one'}
+          <div class="row">
+            <button class="rinfo" onclick={() => rename(l.p)}>
+              <span class="rname">{l.p.name}</span>
+              <span class="rsub">{new Date(l.p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(l.p)}{' · ' + who(l.p)}{/if}</span>
+            </button>
+            <span class="ramount">{eur(l.p.amount)}</span>
+            <button class="del" onclick={() => remove(l.p)} aria-label="Supprimer">✕</button>
+          </div>
+        {:else}
+          {@const open = !!openCats[l.cat.toLowerCase()]}
+          <button class="row cat" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
+            <span class="chev" class:open>⌄</span>
+            <span class="rinfo">
+              <span class="rname">{l.cat}</span>
+              <span class="rsub">{l.items.length} dépense{l.items.length > 1 ? 's' : ''}</span>
+            </span>
+            <span class="ramount">{eur(l.total)}</span>
           </button>
-          <span class="ramount">{eur(p.amount)}</span>
-          <button class="del" onclick={() => remove(p)} aria-label="Supprimer">✕</button>
-        </div>
+          {#if open}
+            {#each l.items as p (p.id)}
+              <div class="row sub">
+                <button class="rinfo" onclick={() => rename(p)}>
+                  <span class="rname">{splitName(p.name).label}</span>
+                  <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
+                </button>
+                <span class="ramount">{eur(p.amount)}</span>
+                <button class="del" onclick={() => remove(p)} aria-label="Supprimer">✕</button>
+              </div>
+            {/each}
+          {/if}
+        {/if}
       {/each}
       {#if !purchases.length}
         <div class="empty">Aucune dépense ce mois-ci.</div>
@@ -281,6 +337,10 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .list { display:flex; flex-direction:column; gap:6px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }
 .row.past { cursor:pointer; }
+.row.cat { cursor:pointer; }
+.chev { flex-shrink:0; width:16px; color:var(--c-text3); font-size:15px; line-height:1; transform:rotate(-90deg); transition:transform .15s; }
+.chev.open { transform:rotate(0deg); }
+.row.sub { margin-left:18px; background:var(--c-bg); }
 .rinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; border:0; background:none; padding:0; text-align:left; font-family:var(--font); color:inherit; cursor:pointer; }
 .rname { font-size:14px; font-weight:500; color:var(--c-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rsub { font-size:11px; color:var(--c-text3); }
