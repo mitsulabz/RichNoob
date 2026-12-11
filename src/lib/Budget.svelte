@@ -7,7 +7,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.3';
+  const BUILD = 'V1.4';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -53,13 +53,16 @@
      existant reste donc lisible tel quel. */
   const splitName = (n: string) => {
     const i = String(n ?? '').indexOf('/');
-    if (i <= 0) return { cat: '', label: String(n ?? '') };
+    if (i <= 0) return { cat: '', label: String(n ?? ''), hasLabel: true };
     const cat = n.slice(0, i).trim();
     const label = n.slice(i + 1).trim();
-    return cat ? { cat, label: label || cat } : { cat: '', label: n };
+    return cat ? { cat, label: label || cat, hasLabel: !!label } : { cat: '', label: n, hasLabel: true };
   };
 
-  type Line = { kind: 'one'; p: Purchase } | { kind: 'cat'; cat: string; items: Purchase[]; total: number };
+  // « prag/ » sans libellé ni montant : marque-place qui fait exister la catégorie vide
+  const isHolder = (p: Purchase) => splitName(p.name).cat !== '' && !splitName(p.name).hasLabel && p.amount === 0;
+  type Line = { kind: 'one'; p: Purchase }
+    | { kind: 'cat'; cat: string; items: Purchase[]; holders: Purchase[]; total: number };
   // les dépenses arrivent déjà de la plus récente à la plus ancienne : une catégorie
   // se place donc à la position de son ajout le plus récent
   const lines = $derived.by<Line[]>(() => {
@@ -68,10 +71,16 @@
     for (const p of purchases) {
       const { cat } = splitName(p.name);
       if (!cat) { out.push({ kind: 'one', p }); continue; }
+      const holder = isHolder(p);
       const key = cat.toLowerCase();
       const hit = seen.get(key);
-      if (hit) { hit.items.push(p); hit.total += p.amount; continue; }
-      const line: Line & { kind: 'cat' } = { kind: 'cat', cat, items: [p], total: p.amount };
+      if (hit) {
+        if (holder) hit.holders.push(p);
+        else { hit.items.push(p); hit.total += p.amount; }
+        continue;
+      }
+      const line: Line & { kind: 'cat' } = { kind: 'cat', cat,
+        items: holder ? [] : [p], holders: holder ? [p] : [], total: holder ? 0 : p.amount };
       seen.set(key, line);
       out.push(line);
     }
@@ -148,8 +157,11 @@
   }
 
   async function add() {
-    const v = num(amount);
-    if (!name.trim() || !isFinite(v) || v <= 0) { err = 'Nom et montant requis'; return; }
+    // montant facultatif : « prag/ » seul crée simplement la catégorie
+    const raw = String(amount ?? '').trim();
+    const v = raw === '' ? 0 : num(amount);
+    if (!name.trim()) { err = 'Donne au moins un nom'; return; }
+    if (!isFinite(v) || v < 0) { err = 'Montant invalide'; return; }
     busy = true;
     try {
       await addPurchase(await token(), { ym, name: name.trim().slice(0, 120), amount: +v.toFixed(2), at: ym === thisYm ? todayIso() : `${ym}-01` });
@@ -164,6 +176,31 @@
     busy = true;
     try { await deletePurchase(await token(), p.id); await load(); }
     catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
+    finally { busy = false; }
+  }
+
+  /* Supprimer dans une catégorie : on choisit les lignes à retirer plutôt que de tout
+     effacer d'un bloc. Vider entièrement une catégorie retire aussi son marque-place. */
+  let delCat = $state<(Line & { kind: 'cat' }) | null>(null);
+  let delSel = $state<Record<string, boolean>>({});
+  const delCount = $derived(Object.values(delSel).filter(Boolean).length);
+  function openDelete(l: Line & { kind: 'cat' }) { delCat = l; delSel = {}; }
+  async function doDelete(all: boolean) {
+    const l = delCat;
+    if (!l) return;
+    const ids = all ? [...l.items, ...l.holders].map((x) => x.id) : l.items.filter((x) => delSel[x.id]).map((x) => x.id);
+    if (!ids.length) return;
+    const msg = all
+      ? `Supprimer toute la catégorie « ${l.cat} » (${l.items.length} dépense${l.items.length > 1 ? 's' : ''}) ?`
+      : `Supprimer ${ids.length} dépense${ids.length > 1 ? 's' : ''} de « ${l.cat} » ?`;
+    if (!confirm(msg)) return;
+    busy = true;
+    try {
+      const tk = await token();
+      for (const id of ids) await deletePurchase(tk, id);
+      delCat = null; delSel = {};
+      await load();
+    } catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
     finally { busy = false; }
   }
 
@@ -237,12 +274,39 @@
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input class="nm" type="text" placeholder="Dépense (ex : courses)" bind:value={name} />
       <input class="am" type="text" inputmode="decimal" placeholder="€" bind:value={amount} />
-      <button class="add" type="submit" disabled={busy || !name.trim() || !amount}>+</button>
+      <button class="add" type="submit" disabled={busy || !name.trim()}>+</button>
     </form>
 
     {#if err}<div class="err">{err}</div>{/if}
 
-    <div class="section-title">{purchases.length} dépense{purchases.length > 1 ? 's' : ''}</div>
+    {#if delCat}
+      <button class="sheet-bg" aria-label="Fermer" onclick={() => (delCat = null)}></button>
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-title">Supprimer dans « {delCat.cat} »</div>
+        <p class="caption">Coche ce que tu veux retirer, ou supprime toute la catégorie.</p>
+        <div class="list">
+          {#each delCat.items as p (p.id)}
+            <label class="row pick">
+              <input type="checkbox" checked={!!delSel[p.id]} onchange={() => (delSel = { ...delSel, [p.id]: !delSel[p.id] })} />
+              <span class="rinfo">
+                <span class="rname">{splitName(p.name).label}</span>
+                <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
+              </span>
+              <span class="ramount">{eur(p.amount)}</span>
+            </label>
+          {/each}
+          {#if !delCat.items.length}<div class="empty">Catégorie vide.</div>{/if}
+        </div>
+        <button class="mini wide" onclick={() => doDelete(false)} disabled={busy || !delCount}>
+          Supprimer la sélection{delCount ? ` (${delCount})` : ''}
+        </button>
+        <button class="mini wide ghost" onclick={() => doDelete(true)} disabled={busy}>Supprimer toute la catégorie</button>
+        <button class="linkbtn" onclick={() => (delCat = null)}>Annuler</button>
+      </div>
+    {/if}
+
+    {@const nReal = purchases.filter((p) => !isHolder(p)).length}
+    <div class="section-title">{nReal} dépense{nReal > 1 ? 's' : ''}</div>
     <div class="list">
       {#each lines as l (l.kind === 'one' ? l.p.id : 'cat:' + l.cat.toLowerCase())}
         {#if l.kind === 'one'}
@@ -256,14 +320,14 @@
           </div>
         {:else}
           {@const open = !!openCats[l.cat.toLowerCase()]}
-          <button class="row cat" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
-            <span class="chev" class:open>⌄</span>
-            <span class="rinfo">
-              <span class="rname">{l.cat}</span>
+          <div class="row">
+            <button class="rinfo cathead" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
+              <span class="rname">{l.cat}<span class="chev" class:open>⌄</span></span>
               <span class="rsub">{l.items.length} dépense{l.items.length > 1 ? 's' : ''}</span>
-            </span>
+            </button>
             <span class="ramount">{eur(l.total)}</span>
-          </button>
+            <button class="del" onclick={() => openDelete(l)} aria-label="Supprimer dans {l.cat}">✕</button>
+          </div>
           {#if open}
             {#each l.items as p (p.id)}
               <div class="row sub">
@@ -337,10 +401,18 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .list { display:flex; flex-direction:column; gap:6px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }
 .row.past { cursor:pointer; }
-.row.cat { cursor:pointer; }
-.chev { flex-shrink:0; width:16px; color:var(--c-text3); font-size:15px; line-height:1; transform:rotate(-90deg); transition:transform .15s; }
-.chev.open { transform:rotate(0deg); }
-.row.sub { margin-left:18px; background:var(--c-bg); }
+.cathead { cursor:pointer; }
+.chev { display:inline-block; margin-left:7px; color:var(--c-text3); font-size:14px; line-height:1; transform:translateY(-1px); transition:transform .15s; }
+.chev.open { transform:translateY(-1px) rotate(180deg); }
+.sheet-bg { position:fixed; inset:0; z-index:300; border:0; padding:0; background:rgba(0,0,0,.45); cursor:default; }
+.sheet { position:fixed; left:0; right:0; bottom:0; z-index:301; max-height:86dvh; overflow-y:auto; background:var(--c-bg); border-radius:18px 18px 0 0; padding:16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display:flex; flex-direction:column; gap:10px; max-width:560px; margin:0 auto; }
+.sheet-title { font-size:16px; font-weight:600; color:var(--c-text); }
+.row.pick { cursor:pointer; }
+.row.pick input { width:20px; height:20px; flex-shrink:0; margin:0; accent-color:var(--c-accent); }
+.mini.wide { width:100%; padding:12px; font-size:14px; }
+.mini:disabled { opacity:.45; cursor:default; }
+.linkbtn { border:none; background:none; color:var(--c-text3); font-size:13px; cursor:pointer; font-family:var(--font); padding:4px; }
+.row.sub { margin-left:18px; width:calc(100% - 18px); background:var(--c-bg); }
 .rinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; border:0; background:none; padding:0; text-align:left; font-family:var(--font); color:inherit; cursor:pointer; }
 .rname { font-size:14px; font-weight:500; color:var(--c-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rsub { font-size:11px; color:var(--c-text3); }
