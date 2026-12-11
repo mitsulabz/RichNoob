@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { session, persistSession, theme } from './store';
+  import { session, persistSession, theme, THEMES } from './store';
   import {
     loadMonth, loadMonths, setBudget, loadPurchases, loadRecentPurchases,
     addPurchase, updatePurchase, deletePurchase, loadProfiles, refreshToken, isMember,
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.4';
+  const BUILD = 'V1.5';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -181,6 +181,7 @@
 
   /* Supprimer dans une catégorie : on choisit les lignes à retirer plutôt que de tout
      effacer d'un bloc. Vider entièrement une catégorie retire aussi son marque-place. */
+  let showThemes = $state(false);
   let delCat = $state<(Line & { kind: 'cat' }) | null>(null);
   let delSel = $state<Record<string, boolean>>({});
   const delCount = $derived(Object.values(delSel).filter(Boolean).length);
@@ -226,9 +227,7 @@
       </button>
     </div>
     <div class="hactions">
-      <button class="icon" onclick={() => theme.update((t) => (t === 'dark' ? 'light' : 'dark'))} aria-label="Thème">
-        {$theme === 'dark' ? '☀︎' : '☾'}
-      </button>
+      <button class="icon" onclick={() => (showThemes = true)} aria-label="Changer de couleurs">◑</button>
       <button class="icon" onclick={() => persistSession(null)} aria-label="Se déconnecter">⎋</button>
     </div>
   </header>
@@ -363,6 +362,23 @@
       </div>
     {/if}
   {/if}
+
+  {#if showThemes}
+    <button class="sheet-bg" aria-label="Fermer" onclick={() => (showThemes = false)}></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Couleurs">
+      <div class="sheet-title">Couleurs</div>
+      <div class="list">
+        {#each THEMES as t (t.key)}
+          <button class="row theme" onclick={() => { theme.set(t.key); showThemes = false; }}>
+            <span class="swatch">{#each t.dots as d}<span class="dot" style="background:{d}"></span>{/each}</span>
+            <span class="rinfo"><span class="rname">{t.label}</span></span>
+            {#if $theme === t.key}<span class="ramount">✓</span>{/if}
+          </button>
+        {/each}
+      </div>
+      <button class="linkbtn" onclick={() => (showThemes = false)}>Fermer</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -411,6 +427,9 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .row.pick input { width:20px; height:20px; flex-shrink:0; margin:0; accent-color:var(--c-accent); }
 .mini.wide { width:100%; padding:12px; font-size:14px; }
 .mini:disabled { opacity:.45; cursor:default; }
+.row.theme { cursor:pointer; }
+.swatch { display:flex; gap:3px; flex-shrink:0; padding:3px; border:1px solid var(--c-border); border-radius:8px; background:var(--c-bg); }
+.swatch .dot { width:13px; height:18px; border-radius:4px; }
 .linkbtn { border:none; background:none; color:var(--c-text3); font-size:13px; cursor:pointer; font-family:var(--font); padding:4px; }
 .row.sub { margin-left:18px; width:calc(100% - 18px); background:var(--c-bg); }
 .rinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; border:0; background:none; padding:0; text-align:left; font-family:var(--font); color:inherit; cursor:pointer; }
