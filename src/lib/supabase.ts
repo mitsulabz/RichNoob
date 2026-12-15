@@ -51,7 +51,10 @@ async function req(token: string, path: string, init: RequestInit = {}) {
   });
   if (!r.ok) {
     const txt = await r.text();
-    throw new Error(r.status === 404 ? 'Tables absentes : exécute richnoob_setup.sql' : txt || `Erreur ${r.status}`);
+    if (r.status === 404) throw new Error('Tables absentes : exécute richnoob_setup.sql');
+    // la base refuse encore les montants négatifs (version d'avant les rentrées d'argent)
+    if (txt.includes('amount_check')) throw new Error('Rentrées non autorisées par la base : exécute richnoob_credits.sql dans Supabase.');
+    throw new Error(txt || `Erreur ${r.status}`);
   }
   /* Réponse sans contenu (Prefer: return=minimal renvoie un corps vide avec un 201) :
      la lire comme du JSON échoue — « The string did not match the expected pattern »

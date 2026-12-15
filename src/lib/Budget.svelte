@@ -7,7 +7,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.6';
+  const BUILD = 'V1.7';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -25,6 +25,11 @@
   const labelOf = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${MOIS[m - 1]} ${y}`; };
   const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
   const eur = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  /* Rentrées d'argent : stockées en montant négatif, ce qui fait que tous les totaux
+     (reste, catégorie, mois passés) restent de simples additions. À l'écran on les
+     affiche « + 1 200,00 € » en vert, jamais avec un signe moins. */
+  const signed = (v: number) => (v < 0 ? '+ ' + eur(-v) : eur(v));
+  const isIn = (p: Purchase) => p.amount < 0;
   // Svelte convertit la valeur d'un champ « number » en nombre : on accepte les deux formes
   const num = (v: unknown): number => {
     if (typeof v === 'number') return v;
@@ -38,6 +43,7 @@
   let purchases = $state<Purchase[]>([]);
   let months = $state<{ ym: string; budget: number }[]>([]);
   let monthTotals = $state<Record<string, number>>({});
+  let monthIncomes = $state<Record<string, number>>({});
   let profiles = $state<Record<string, string>>({});
   let allowed = $state(true);
   let err = $state('');
@@ -45,6 +51,8 @@
 
   let name = $state('');
   let amount = $state<string | number>('');
+  // sens de la ligne qu'on est en train de saisir : dépense (par défaut) ou rentrée
+  let credit = $state(false);
   let editBudget = $state(false);
   let budgetDraft = $state<string | number>('');
 
@@ -89,9 +97,12 @@
   let openCats = $state<Record<string, boolean>>({});
   const toggleCat = (c: string) => (openCats = { ...openCats, [c.toLowerCase()]: !openCats[c.toLowerCase()] });
 
-  const spent = $derived(purchases.reduce((s, p) => s + p.amount, 0));
-  const left = $derived((budget ?? 0) - spent);
-  const pct = $derived(budget && budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0);
+  const spent = $derived(purchases.reduce((s, p) => (p.amount > 0 ? s + p.amount : s), 0));
+  const income = $derived(purchases.reduce((s, p) => (p.amount < 0 ? s - p.amount : s), 0));
+  // une rentrée vient s'ajouter à ce qu'il y a à dépenser ce mois-ci
+  const pot = $derived((budget ?? 0) + income);
+  const left = $derived(pot - spent);
+  const pct = $derived(pot > 0 ? Math.min(100, Math.round((spent / pot) * 100)) : 0);
   const prevBudget = $derived(months.find((m) => m.ym < ym)?.budget ?? null);
   const who = (p: Purchase) => {
     const mail = p.user_id ? profiles[p.user_id] : '';
@@ -121,8 +132,12 @@
       const from = `${new Date().getFullYear() - 1}-01`;
       const recent = await loadRecentPurchases(tk, from);
       const tot: Record<string, number> = {};
-      for (const r of recent) tot[r.ym] = (tot[r.ym] ?? 0) + r.amount;
-      monthTotals = tot;
+      const inc: Record<string, number> = {};
+      for (const r of recent) {
+        if (r.amount < 0) inc[r.ym] = (inc[r.ym] ?? 0) - r.amount;
+        else tot[r.ym] = (tot[r.ym] ?? 0) + r.amount;
+      }
+      monthTotals = tot; monthIncomes = inc;
       err = '';
     } catch (e: unknown) {
       if (showErr) err = e instanceof Error ? e.message : 'Erreur de chargement';
@@ -159,20 +174,21 @@
   async function add() {
     // montant facultatif : « prag/ » seul crée simplement la catégorie
     const raw = String(amount ?? '').trim();
-    const v = raw === '' ? 0 : num(amount);
+    const v0 = raw === '' ? 0 : num(amount);
     if (!name.trim()) { err = 'Donne au moins un nom'; return; }
-    if (!isFinite(v) || v < 0) { err = 'Montant invalide'; return; }
+    if (!isFinite(v0) || v0 < 0) { err = 'Montant invalide'; return; }
+    const v = credit ? -v0 : v0;
     busy = true;
     try {
       await addPurchase(await token(), { ym, name: name.trim().slice(0, 120), amount: +v.toFixed(2), at: ym === thisYm ? todayIso() : `${ym}-01` });
-      name = ''; amount = ''; err = '';
+      name = ''; amount = ''; credit = false; err = '';
       await load();
     } catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
     finally { busy = false; }
   }
 
   async function remove(p: Purchase) {
-    if (!confirm(`Supprimer « ${p.name} » (${eur(p.amount)}) ?`)) return;
+    if (!confirm(`Supprimer « ${p.name} » (${signed(p.amount)}) ?`)) return;
     busy = true;
     try { await deletePurchase(await token(), p.id); await load(); }
     catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
@@ -210,12 +226,15 @@
   }
 
   async function rename(p: Purchase) {
-    const nn = prompt('Nom de la dépense', p.name);
+    const inc = isIn(p);
+    const nn = prompt(inc ? 'Nom de la rentrée' : 'Nom de la dépense', p.name);
     if (nn == null) return;
-    const na = prompt('Montant en €', String(p.amount).replace('.', ','));
+    // on garde le sens de la ligne : le montant se saisit toujours en positif
+    const na = prompt(inc ? 'Montant reçu en €' : 'Montant en €', String(Math.abs(p.amount)).replace('.', ','));
     if (na == null) return;
-    const v = num(na);
-    if (!nn.trim() || !isFinite(v) || v <= 0) { err = 'Nom et montant requis'; return; }
+    const v0 = Math.abs(num(na));
+    if (!nn.trim() || !isFinite(v0) || v0 <= 0) { err = 'Nom et montant requis'; return; }
+    const v = inc ? -v0 : v0;
     busy = true;
     try { await updatePurchase(await token(), p.id, { name: nn.trim().slice(0, 120), amount: +v.toFixed(2) }); await load(); }
     catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
@@ -254,7 +273,7 @@
       <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
       <div class="bar"><div class="fill" style="width:{pct}%;background:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}"></div></div>
       <div class="sub">
-        <span>{eur(spent)} dépensés</span>
+        <span>{eur(spent)} dépensés{#if income > 0}<span class="plus">&nbsp;· {eur(income)} reçus</span>{/if}</span>
         {#if editBudget}
           <span class="binline">
             <input type="text" inputmode="decimal" bind:value={budgetDraft} placeholder="budget" />
@@ -275,10 +294,15 @@
     </div>
 
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
-      <input class="nm" type="text" placeholder="Dépense (ex : courses)" bind:value={name} />
+      <input class="nm" type="text" placeholder={credit ? 'Rentrée (ex : salaire)' : 'Dépense (ex : courses)'} bind:value={name} />
+      <!-- le clavier numérique de l'iPhone n'a pas de signe moins : ce bouton tient ce rôle -->
+      <button class="sign" class:credit type="button" onclick={() => (credit = !credit)}
+        aria-pressed={credit} title={credit ? 'Rentrée d’argent' : 'Dépense'}
+        aria-label={credit ? 'Rentrée d’argent, appuyer pour repasser en dépense' : 'Dépense, appuyer pour passer en rentrée'}>{credit ? '+' : '−'}</button>
       <input class="am" type="text" inputmode="decimal" placeholder="€" bind:value={amount} />
-      <button class="add" type="submit" disabled={busy || !name.trim()}>+</button>
+      <button class="add" class:credit type="submit" disabled={busy || !name.trim()}>+</button>
     </form>
+    {#if credit}<div class="hint">Cette ligne sera comptée comme une rentrée d’argent.</div>{/if}
 
     {#if err}<div class="err">{err}</div>{/if}
 
@@ -295,7 +319,7 @@
                 <span class="rname">{splitName(p.name).label}</span>
                 <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
               </span>
-              <span class="ramount">{eur(p.amount)}</span>
+              <span class="ramount" class:in={isIn(p)}>{signed(p.amount)}</span>
             </label>
           {/each}
           {#if !delCat.items.length}<div class="empty">Catégorie vide.</div>{/if}
@@ -308,8 +332,9 @@
       </div>
     {/if}
 
-    {@const nReal = purchases.filter((p) => !isHolder(p)).length}
-    <div class="section-title">{nReal} dépense{nReal > 1 ? 's' : ''}</div>
+    {@const nDep = purchases.filter((p) => !isHolder(p) && !isIn(p)).length}
+    {@const nInc = purchases.filter((p) => isIn(p)).length}
+    <div class="section-title">{nDep} dépense{nDep > 1 ? 's' : ''}{#if nInc}{` · ${nInc} rentrée${nInc > 1 ? 's' : ''}`}{/if}</div>
     <div class="list">
       {#each lines as l (l.kind === 'one' ? l.p.id : 'cat:' + l.cat.toLowerCase())}
         {#if l.kind === 'one'}
@@ -318,7 +343,7 @@
               <span class="rname">{l.p.name}</span>
               <span class="rsub">{new Date(l.p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(l.p)}{' · ' + who(l.p)}{/if}</span>
             </button>
-            <span class="ramount">{eur(l.p.amount)}</span>
+            <span class="ramount" class:in={isIn(l.p)}>{signed(l.p.amount)}</span>
             <button class="del" onclick={() => remove(l.p)} aria-label="Supprimer">✕</button>
           </div>
         {:else}
@@ -326,9 +351,9 @@
           <div class="row">
             <button class="rinfo cathead" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
               <span class="rname">{l.cat}<span class="chev" class:open>⌄</span></span>
-              <span class="rsub">{l.items.length} dépense{l.items.length > 1 ? 's' : ''}</span>
+              <span class="rsub">{l.items.length} ligne{l.items.length > 1 ? 's' : ''}</span>
             </button>
-            <span class="ramount">{eur(l.total)}</span>
+            <span class="ramount" class:in={l.total < 0}>{signed(l.total)}</span>
             <button class="del" onclick={() => openDelete(l)} aria-label="Supprimer dans {l.cat}">✕</button>
           </div>
           {#if open}
@@ -338,7 +363,7 @@
                   <span class="rname">{splitName(p.name).label}</span>
                   <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
                 </button>
-                <span class="ramount">{eur(p.amount)}</span>
+                <span class="ramount" class:in={isIn(p)}>{signed(p.amount)}</span>
                 <button class="del" onclick={() => remove(p)} aria-label="Supprimer">✕</button>
               </div>
             {/each}
@@ -355,12 +380,14 @@
       <div class="list">
         {#each months.filter((m) => m.ym !== ym).slice(0, 6) as m (m.ym)}
           {@const dep = monthTotals[m.ym] ?? 0}
+          {@const inc = monthIncomes[m.ym] ?? 0}
+          {@const rest = m.budget + inc - dep}
           <button class="row past" onclick={() => { ym = m.ym; load(); }}>
             <span class="rinfo">
               <span class="rname">{labelOf(m.ym)}</span>
-              <span class="rsub">{eur(dep)} sur {eur(m.budget)}</span>
+              <span class="rsub">{eur(dep)} sur {eur(m.budget)}{#if inc > 0}{` · ${eur(inc)} reçus`}{/if}</span>
             </span>
-            <span class="ramount" style="color:{m.budget - dep < 0 ? 'var(--c-red)' : 'var(--c-green)'}">{eur(m.budget - dep)}</span>
+            <span class="ramount" style="color:{rest < 0 ? 'var(--c-red)' : 'var(--c-green)'}">{eur(rest)}</span>
           </button>
         {/each}
       </div>
@@ -414,9 +441,15 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .addrow input { padding:12px; border:1px solid var(--c-border); border-radius:var(--r-md); background:var(--c-surface); color:var(--c-text); font-size:16px; font-family:var(--font); min-width:0; }
 .addrow input:focus { outline:none; border-color:var(--c-accent); }
 .nm { flex:1; }
-.am { width:92px; text-align:right; }
-.add { width:48px; border:none; border-radius:var(--r-md); background:var(--c-accent); color:var(--c-accent-fg); font-size:22px; font-weight:300; cursor:pointer; flex-shrink:0; }
+.am { width:84px; text-align:right; }
+.sign { width:38px; flex-shrink:0; border:1px solid var(--c-border); border-radius:var(--r-md); background:var(--c-surface); color:var(--c-text2); font-size:19px; font-weight:600; line-height:1; cursor:pointer; font-family:var(--font); -webkit-tap-highlight-color:transparent; }
+.sign.credit { border-color:var(--c-green); background:color-mix(in srgb, var(--c-green) 14%, transparent); color:var(--c-green); }
+.add { width:46px; border:none; border-radius:var(--r-md); background:var(--c-accent); color:var(--c-accent-fg); font-size:22px; font-weight:300; cursor:pointer; flex-shrink:0; }
+.add.credit { background:var(--c-green); color:#06130c; }
 .add:disabled { opacity:.4; cursor:default; }
+.hint { font-size:12px; color:var(--c-green); padding:6px 2px 0; }
+.plus { color:var(--c-green); }
+.ramount.in { color:var(--c-green); }
 .section-title { font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.06em; color:var(--c-text3); margin:18px 0 8px; }
 .list { display:flex; flex-direction:column; gap:6px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }

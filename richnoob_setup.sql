@@ -27,17 +27,19 @@ create table if not exists public.richnoob_months (
   updated_by uuid default auth.uid() references auth.users(id) on delete set null
 );
 
--- 3) Dépenses du mois.
+-- 3) Lignes du mois : dépense (montant positif) ou rentrée d'argent (montant négatif).
 create table if not exists public.richnoob_purchases (
   id         uuid primary key default gen_random_uuid(),
   ym         text not null check (ym ~ '^\d{4}-\d{2}$'),
   name       text not null check (char_length(btrim(name)) between 1 and 120),
-  amount     numeric not null check (amount >= 0 and amount < 1000000),
+  amount     numeric not null check (amount > -1000000 and amount < 1000000),
   at         date not null default current_date,
   user_id    uuid default auth.uid() references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index if not exists richnoob_purchases_ym_idx on public.richnoob_purchases (ym);
+-- Table déjà créée avant la V1.7 ? « create table if not exists » ne la modifie pas :
+-- exécute richnoob_credits.sql pour autoriser les montants négatifs (rentrées d'argent).
 
 -- 4) Accès : réservé aux membres, qui partagent tout (chacun peut corriger une ligne de l'autre).
 alter table public.richnoob_members   enable row level security;
