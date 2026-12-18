@@ -47,79 +47,102 @@
   color-scheme: light;
 }
 
-[data-theme='ocean'] {
-  --c-bg:        #071a26;
-  --c-surface:   #0e2b3c;
-  --c-surface2:  #15384c;
-  --c-border:    rgba(255,255,255,0.09);
-  --c-text:      #e6f3fa;
-  --c-text2:     #8fb3c6;
-  --c-text3:     #557c91;
-  --c-accent:    #35c7d6;
-  --c-accent-fg: #04202a;
-  --c-green:     #4fd3a0;
-  --c-red:       #ff8585;
-  color-scheme: dark;
-}
-
-[data-theme='foret'] {
-  --c-bg:        #0d1711;
-  --c-surface:   #16251c;
-  --c-surface2:  #1f3327;
-  --c-border:    rgba(255,255,255,0.08);
-  --c-text:      #e8f3ea;
-  --c-text2:     #93ac99;
-  --c-text3:     #617a69;
-  --c-accent:    #7ddb8f;
-  --c-accent-fg: #0b1a10;
-  --c-green:     #7ddb8f;
-  --c-red:       #f08a7a;
-  color-scheme: dark;
-}
-
-[data-theme='papier'] {
-  --c-bg:        #f6efe2;
-  --c-surface:   #fffaf0;
-  --c-surface2:  #ece0cc;
-  --c-border:    rgba(90,70,40,0.14);
-  --c-text:      #3c3222;
-  --c-text2:     #7a6a52;
-  --c-text3:     #ab9a7e;
-  --c-accent:    #a9712f;
-  --c-accent-fg: #fff8ee;
-  --c-green:     #4f7a3f;
-  --c-red:       #b1472f;
+/* Rêve pastel — rose dragée, meringue, menthe et lavande.
+   Les tons de la palette sont très clairs : les couleurs qui portent du texte
+   (accent, vert, rouge) sont reprises en version soutenue pour rester lisibles. */
+[data-theme='reve'] {
+  --c-bg:        #fbf5fd;
+  --c-surface:   #ffffff;
+  --c-surface2:  #f1e7f9;
+  --c-border:    rgba(85,55,95,0.10);
+  --c-text:      #3a3146;
+  --c-text2:     #6f6480;
+  --c-text3:     #a79cb6;
+  --c-accent:    #d94e96;
+  --c-accent-fg: #ffffff;
+  --c-green:     #0d7d58;
+  --c-red:       #d6315c;
   color-scheme: light;
 }
 
-[data-theme='neon'] {
-  --c-bg:        #0b0714;
-  --c-surface:   #150e24;
-  --c-surface2:  #1f1533;
+/* Couleurs vives — magenta électrique sur nuit violette. */
+[data-theme='vif'] {
+  --c-bg:        #0f0a1e;
+  --c-surface:   #1a1036;
+  --c-surface2:  #26184c;
   --c-border:    rgba(255,255,255,0.10);
-  --c-text:      #f2e9ff;
-  --c-text2:     #a493c7;
-  --c-text3:     #705f93;
-  --c-accent:    #ff4ecd;
-  --c-accent-fg: #14021c;
-  --c-green:     #46f2b0;
-  --c-red:       #ff5c7a;
+  --c-text:      #f3ecff;
+  --c-text2:     #b3a4d8;
+  --c-text3:     #7f6fae;
+  --c-accent:    #f72585;
+  --c-accent-fg: #ffffff;
+  --c-green:     #2ee6a8;
+  --c-red:       #ff6b6b;
   color-scheme: dark;
 }
 
-[data-theme='contraste'] {
-  --c-bg:        #000000;
-  --c-surface:   #141414;
-  --c-surface2:  #242424;
-  --c-border:    rgba(255,255,255,0.28);
-  --c-text:      #ffffff;
-  --c-text2:     #d4d4d4;
-  --c-text3:     #9e9e9e;
-  --c-accent:    #ffd400;
-  --c-accent-fg: #000000;
-  --c-green:     #38e06a;
-  --c-red:       #ff5252;
+/* Ombres vives — bleu électrique et pêche sur indigo profond. */
+[data-theme='eclair'] {
+  --c-bg:        #15042f;
+  --c-surface:   #220a4a;
+  --c-surface2:  #2e1163;
+  --c-border:    rgba(255,255,255,0.11);
+  --c-text:      #f7edff;
+  --c-text2:     #c9b2e6;
+  --c-text3:     #9780c0;
+  --c-accent:    #51e5ff;
+  --c-accent-fg: #04202a;
+  --c-green:     #4fe3b4;
+  --c-red:       #ffa5a5;
   color-scheme: dark;
+}
+
+/* Pluie violette — dégradé indigo, accent bleu ciel. */
+[data-theme='pluie'] {
+  --c-bg:        #0d0630;
+  --c-surface:   #180c4a;
+  --c-surface2:  #241266;
+  --c-border:    rgba(255,255,255,0.10);
+  --c-text:      #ecebff;
+  --c-text2:     #b2abe8;
+  --c-text3:     #7f78c0;
+  --c-accent:    #4895ef;
+  --c-accent-fg: #041328;
+  --c-green:     #3ddc97;
+  --c-red:       #f72585;
+  color-scheme: dark;
+}
+
+/* Rose tendre — camaïeu de roses poudrés. */
+[data-theme='rose'] {
+  --c-bg:        #fff5f8;
+  --c-surface:   #ffffff;
+  --c-surface2:  #ffe5ec;
+  --c-border:    rgba(120,40,70,0.12);
+  --c-text:      #40202c;
+  --c-text2:     #7a5362;
+  --c-text3:     #b08b99;
+  --c-accent:    #e04b74;
+  --c-accent-fg: #ffffff;
+  --c-green:     #0d7d58;
+  --c-red:       #b3123f;
+  color-scheme: light;
+}
+
+/* Côte fraîche — ardoise et acier, ponctués de cramoisi. */
+[data-theme='cote'] {
+  --c-bg:        #edf2f4;
+  --c-surface:   #ffffff;
+  --c-surface2:  #dde5ea;
+  --c-border:    rgba(43,45,66,0.14);
+  --c-text:      #2b2d42;
+  --c-text2:     #5a6477;
+  --c-text3:     #8d99ae;
+  --c-accent:    #2b2d42;
+  --c-accent-fg: #ffffff;
+  --c-green:     #0f7a55;
+  --c-red:       #d90429;
+  color-scheme: light;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
