@@ -79,7 +79,7 @@ export async function loadMonth(token: string, ym: string): Promise<{ budget: nu
 
 // Budget d'un mois, du plus récent au plus ancien (pour l'historique et la reprise du mois précédent)
 export async function loadMonths(token: string): Promise<{ ym: string; budget: number }[]> {
-  const rows = await req(token, 'richnoob_months?select=ym,budget&order=ym.desc&limit=24');
+  const rows = await req(token, 'richnoob_months?select=ym,budget&order=ym.desc');
   return (rows ?? []).map((r: any) => ({ ym: r.ym, budget: +r.budget }));
 }
 
@@ -98,10 +98,14 @@ export async function loadPurchases(token: string, ym: string): Promise<Purchase
   return (rows ?? []).map((r: any) => ({ ...r, amount: +r.amount }));
 }
 
-// Totaux par mois, calculés côté client sur les achats des 12 derniers mois
-export async function loadRecentPurchases(token: string, fromYm: string): Promise<Purchase[]> {
-  const rows = await req(token, `richnoob_purchases?select=ym,amount&ym=gte.${fromYm}`);
-  return (rows ?? []).map((r: any) => ({ ...r, amount: +r.amount }));
+// Historique minimal, paginé dans l’ordre réel des opérations.
+export async function loadRecentPurchases(token:string,fromYm:string) {
+  const history: {ym:string;amount:number;at:string}[]=[];
+  for(;;){
+    const rows=await req(token,`richnoob_purchases?select=ym,amount,at&ym=gte.${fromYm}&order=created_at.asc,id.asc&limit=500&offset=${history.length}`);
+    for(const row of rows)history.push({ym:row.ym,at:row.at,amount:+row.amount});
+    if(rows.length<500)return history;
+  }
 }
 
 export async function addPurchase(token: string, p: { ym: string; name: string; amount: number; at: string }) {

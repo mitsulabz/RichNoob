@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Game from './Game.svelte';
+  import type {Entry} from './game';
   import { onMount } from 'svelte';
   import { session, persistSession, theme, THEMES } from './store';
   import {
@@ -7,7 +9,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V1.8';
+  const BUILD = 'V2.2';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -37,8 +39,12 @@
     return isFinite(x) ? x : NaN;
   };
 
-  const thisYm = ymOf(new Date());
-  let ym = $state(thisYm);
+  let today=$state(todayIso());
+  const thisYm=$derived(today.slice(0,7));
+  let rows=$state<Entry[]>([]);
+  let loaded=$state('');
+  let serial=0;
+  let ym = $state(ymOf(new Date()));
   let budget = $state<number | null>(null);
   let purchases = $state<Purchase[]>([]);
   let months = $state<{ ym: string; budget: number }[]>([]);
@@ -102,7 +108,7 @@
   // une rentrée vient s'ajouter à ce qu'il y a à dépenser ce mois-ci
   const pot = $derived((budget ?? 0) + income);
   const left = $derived(pot - spent);
-  const pct = $derived(pot > 0 ? Math.min(100, Math.round((spent / pot) * 100)) : 0);
+  const pct = $derived(pot > 0 ? Math.round((spent / pot) * 100) : 0);
   const prevBudget = $derived(months.find((m) => m.ym < ym)?.budget ?? null);
   const who = (p: Purchase) => {
     const mail = p.user_id ? profiles[p.user_id] : '';
@@ -120,17 +126,29 @@
     } catch { return s.access_token; }
   }
 
-  async function load(showErr = true) {
+  async function load(showErr = true, poll = false) {
+    const next=todayIso();
+    if(next!==today){
+      if(ym===thisYm&&!name&&!amount&&!editBudget)ym=next.slice(0,7);
+      today=next;
+    }
+    const requested=ym, request=++serial;
     try {
       const tk = await token();
-      allowed = await isMember(tk);
+      const member=await isMember(tk);
+      if(request!==serial)return;
+      allowed=member;
       if (!allowed) return;
-      const [m, p, ms, prof] = await Promise.all([
-        loadMonth(tk, ym), loadPurchases(tk, ym), loadMonths(tk), loadProfiles(tk),
+      // Le rafraîchissement périodique réutilise les mois archivés.
+      const partial=poll && requested===thisYm && loaded===requested && today===next;
+      const [m,p,ms,prof,entries]=await Promise.all([
+        loadMonth(tk,requested),loadPurchases(tk,requested),loadMonths(tk),loadProfiles(tk),
+        loadRecentPurchases(tk,partial?requested:'2000-01')
       ]);
-      budget = m.budget; purchases = p; months = ms; profiles = prof;
-      const from = `${new Date().getFullYear() - 1}-01`;
-      const recent = await loadRecentPurchases(tk, from);
+      if(request!==serial || ym!==requested)return;
+      budget=m.budget; purchases=p; months=ms; profiles=prof;
+      const recent=partial?[...rows.filter(r=>r.ym<requested),...entries]:entries;
+      rows=recent; loaded=requested;
       const tot: Record<string, number> = {};
       const inc: Record<string, number> = {};
       for (const r of recent) {
@@ -140,14 +158,14 @@
       monthTotals = tot; monthIncomes = inc;
       err = '';
     } catch (e: unknown) {
-      if (showErr) err = e instanceof Error ? e.message : 'Erreur de chargement';
+      if (request===serial&&showErr) err = e instanceof Error ? e.message : 'Erreur de chargement';
     }
   }
 
   onMount(() => {
     load();
     // l'autre personne ajoute des achats de son côté : on resynchronise régulièrement
-    const iv = setInterval(() => load(false), 30000);
+    const iv = setInterval(() => load(false,true), 30000);
     const onFocus = () => load(false);
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
@@ -157,7 +175,7 @@
   function shiftMonth(delta: number) {
     const [y, m] = ym.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
-    ym = ymOf(d);
+    loaded=""; ym = ymOf(d);
     budget = null; purchases = [];
     load();
   }
@@ -166,7 +184,7 @@
     const v = num(budgetDraft);
     if (!isFinite(v) || v < 0) { err = 'Montant invalide'; return; }
     busy = true;
-    try { await setBudget(await token(), ym, +v.toFixed(2)); budget = +v.toFixed(2); editBudget = false; err = ''; }
+    try { await setBudget(await token(), ym, +v.toFixed(2)); budget = +v.toFixed(2); editBudget = false; err = ''; await load(); }
     catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
     finally { busy = false; }
   }
@@ -269,11 +287,12 @@
     </div>
 
     <div class="card hero">
+      <Game {budget} {left} {ym} {today} {months} {rows} {purchases} ready={loaded===ym} user={$session?.user.id??''}>
       <div class="lab">Reste à dépenser</div>
       <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
-      <div class="bar"><div class="fill" style="width:{pct}%;background:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}"></div></div>
+      </Game>
       <div class="sub">
-        <span>{eur(spent)} dépensés{#if income > 0}<span class="plus">&nbsp;· {eur(income)} reçus</span>{/if}</span>
+        <span>{eur(spent)} dépensés{#if pot>0}&nbsp;({pct} %){/if}{#if income > 0}<span class="plus">&nbsp;· {eur(income)} reçus</span>{/if}</span>
         {#if editBudget}
           <span class="binline">
             <input type="text" inputmode="decimal" bind:value={budgetDraft} placeholder="budget" />
@@ -382,7 +401,7 @@
           {@const dep = monthTotals[m.ym] ?? 0}
           {@const inc = monthIncomes[m.ym] ?? 0}
           {@const rest = m.budget + inc - dep}
-          <button class="row past" onclick={() => { ym = m.ym; load(); }}>
+          <button class="row past" onclick={() => { loaded=""; ym = m.ym; budget=null; purchases=[]; load(); }}>
             <span class="rinfo">
               <span class="rname">{labelOf(m.ym)}</span>
               <span class="rsub">{eur(dep)} sur {eur(m.budget)}{#if inc > 0}{` · ${eur(inc)} reçus`}{/if}</span>
@@ -425,11 +444,10 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .monthbar { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; }
 .month { font-size:15px; font-weight:600; color:var(--c-text); text-transform:capitalize; min-width:150px; text-align:center; }
 .card { background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-lg); padding:18px; }
-.hero { display:flex; flex-direction:column; gap:8px; }
+.hero { display:flex; flex-direction:column; gap:6px; padding:12px 16px; }
 .lab { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--c-text3); }
-.big { font-size:40px; font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
-.bar { height:8px; border-radius:6px; background:var(--c-surface2); overflow:hidden; }
-.fill { height:100%; border-radius:6px; transition:width .25s; }
+.hero .lab,.hero .big { text-align:center; }
+.big { margin-top:-4px; overflow-wrap:anywhere; font-size:clamp(26px,8vw,40px); font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
 .sub { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; color:var(--c-text2); flex-wrap:wrap; }
 .budget-btn { border:none; background:none; color:var(--c-text2); font-size:13px; cursor:pointer; font-family:var(--font); text-decoration:underline; }
 .binline { display:flex; align-items:center; gap:6px; }
@@ -480,4 +498,12 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .notice { display:flex; flex-direction:column; gap:8px; }
 .caption { font-size:13px; color:var(--c-text2); line-height:1.5; }
 code { background:var(--c-surface2); border-radius:5px; padding:1px 5px; font-size:12px; }
+@media(max-height:700px){
+  .page{padding-top:max(4px, env(safe-area-inset-top))}
+  header{padding:3px 0 6px}
+  .monthbar{margin-bottom:5px}
+  .hero{gap:4px;padding:8px 12px}
+  .hero > :global(button > svg){height:22svh}
+  .addrow{margin-top:7px}
+}
 </style>
