@@ -1,3 +1,4 @@
+import {humeurs,reactions,tirage} from './src/lib/repliques.ts';
 import {strict as assert} from 'node:assert';
 import {transitions,pace,stages,records} from './src/lib/game.ts';
 const april=day=>new Date(2026,3,day);
@@ -40,4 +41,18 @@ const result=records(months,entries,'2026-02-20');
 assert.deepEqual(result.map(r=>r.left),[100,100,2]);
 assert.deepEqual(result.map(r=>r.ym),['2026-01','2025-12','2025-11']);
 assert.equal(records(months,entries,'2025-11-30').length,0);
+assert.equal(humeurs.length,5);
+for(const groupe of humeurs)assert.equal(groupe.length,20);
+const groupes=[...humeurs,...Object.values(reactions)];
+assert.equal(new Set(groupes.flat()).size,124);
+for(const groupe of groupes){
+  const next=tirage(groupe,()=>0.5);
+  let previous;
+  for(let i=0;i<5;i++){
+    const cycle=Array.from({length:groupe.length},next);
+    assert.deepEqual(new Set(cycle),new Set(groupe));
+    assert.notEqual(cycle[0],previous);
+    previous=cycle.at(-1);
+  }
+}
 console.log('Tests OK');

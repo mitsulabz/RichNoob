@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Kinder from './Kinder.svelte';
   import Game from './Game.svelte';
   import type {Entry} from './game';
   import { onMount } from 'svelte';
@@ -9,7 +10,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V2.2';
+  const BUILD = 'V2.3';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -268,6 +269,7 @@
       </button>
     </div>
     <div class="hactions">
+      {#if allowed && $session}{#key $session.user.id}<Kinder user={$session.user.id} />{/key}{/if}
       <button class="icon" onclick={() => (showThemes = true)} aria-label="Changer de couleurs">◑</button>
       <button class="icon" onclick={signOut} aria-label="Se déconnecter">⎋</button>
     </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import {untrack,onDestroy,type Snippet} from 'svelte';
   import {stages,transitions,type Movement,records,pace,type Entry,type Month} from './game';
+  import {humeurs,reactions,tirage} from './repliques';
   import Noob from './Noob.svelte';
   let {budget,left,ym,today,months,rows,purchases,user,ready,children}:{
     budget:number|null;left:number;ym:string;today:string;months:Month[];rows:Entry[];purchases:Movement[];user:string;ready:boolean;children:Snippet
@@ -37,18 +38,23 @@
     timeout=setTimeout(()=>{message=''},5200);
   }
   onDestroy(()=>clearTimeout(timeout));
-  const lines=[
-    ['On va finir à pied, patron…','Plan B : je vends mes plumes.'],
-    ['On lève un peu le pied ?','Mon nid commence à trembler.'],
-    ['On tient le rythme !','Tout roule dans le nid.'],
-    ['On est large, patron !','J’ai de la marge pour mes graines.'],
-    ['Warren Buffett, c’est toi ?','On vole en première classe !']
-  ];
+  const phrases=humeurs.map(liste=>tirage(liste));
+  const depense=tirage(reactions.depense);
+  const grosseDepense=tirage(reactions.grosseDepense);
+  const rentree=tirage(reactions.rentree);
+  const decouvert=tirage(reactions.decouvert);
+  let replique=$state('');
+  let derniereHumeur:number|undefined;
   const mood=$derived(stats.mood);
-  const quote=$derived(!current?'Bilan de '+month(ym):!budget?'Fixe un budget pour lancer le mois !':lines[mood+2][0]);
+  const quote=$derived(!current?'Bilan de '+month(ym):!budget?'Fixe un budget pour lancer le mois !':replique);
   const moodNames=['En panique','Inquiet','Serein','Ravi','Euphorique'];
-  let chatter=0;
-  function talk(){say(lines[mood+2][++chatter%2])}
+  function talk(){
+    if(!current||!budget)return;
+    clearTimeout(timeout);
+    message='';
+    derniereHumeur=mood;
+    replique=phrases[mood+2]();
+  }
   $effect(()=>{
     const snapshot={ym,cash:Math.round(left*100),base:budget};
     const log=history, index=level, valid=ready, live=current;
@@ -75,13 +81,21 @@
         if(prev && added.length && prev.cash!==snapshot.cash){
           const delta=snapshot.cash-prev.cash;
           const overdraft=prev.cash>=0 && snapshot.cash<0;
-          say(overdraft?'Aïe ! On passe à découvert…':delta>0?'ON EST DE RETOUR !':-delta>=(snapshot.base||100)*10?'Ah… on est milliardaires maintenant ?':'J’espère que ça valait le coup !');
+          const reaction=overdraft?decouvert:delta>0?rentree:-delta>=(snapshot.base||100)*10?grosseDepense:depense;
+          say(reaction());
         }
         const won=changes.find(change=>change.shiny);
         if(won)say(stages[won.level][0]+' Shiny dans le nid ! ✧');
       }
       prev=snapshot;
     });
+  });
+  // Un message prioritaire ne doit pas consommer une réplique invisible.
+  $effect(()=>{
+    if(ready && current && budget && !message && derniereHumeur!==mood){
+      derniereHumeur=mood;
+      replique=phrases[mood+2]();
+    }
   });
   const unread=$derived(history.length>0&&book.last!==history[0].ym);
   function open(i:number){
@@ -154,7 +168,7 @@
   .launcher{padding:0 12px}
   .launcher b,.months button{font-size:24px;line-height:1}
   .speech{text-align:center;font-size:13px}
-  .speech{background:var(--c-surface2);border-radius:14px;padding:6px 9px;width:fit-content;margin:0 auto}
+  .speech{max-width:100%;line-height:1.35;text-wrap:balance;background:var(--c-surface2);border-radius:14px;padding:6px 9px;width:fit-content;margin:0 auto}
   :global(html:has(dialog[open])),:global(body:has(dialog[open])){overflow:hidden}
   dialog{position:fixed;inset:0;margin:auto;width:100%;max-width:560px;height:100vh;height:100dvh;max-height:none;overflow:hidden;border:none;background:var(--c-bg);color:var(--c-text);padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
   dialog[open]{display:flex;flex-direction:column}

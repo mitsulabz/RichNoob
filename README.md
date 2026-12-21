@@ -38,3 +38,9 @@ La démo HTML utilise un budget fictif et trois mois précédents. Les transacti
 - Une nouvelle opération du mois courant qui change l’espèce donne un seul tirage Shiny à 1 %, quel que soit le nombre de niveaux franchis. Les nouvelles opérations synchronisées pendant la consultation du mois courant sont évaluées chronologiquement. Aucun tirage au chargement, en consultant les archives, en corrigeant une écriture, en modifiant le budget ou lors du passage des jours. Une variante trouvée reste dans la collection.
 - Les dessins SVG et les effets Shiny sont dans `src/lib/Noob.svelte` (classe .rare). Les palettes de base se trouvent dans `src/lib/game.ts`.
 - Tests avec Node 22.16 ou ultérieur via `node --experimental-strip-types game.test.mjs`, puis `npm run check` et `npm run build`.
+
+## V2.3 — Disney Playmobil
+
+Le bouton œuf ouvre les deux collections Kinder Surprise. Les références sont indépendantes par format. Stockage local par utilisateur et par appareil, sans modification de Supabase.
+
+Les visuels de l’œuf et des 18 figurines classiques proviennent de [Kinder France](https://www.kinder.com/fr/fr/xp/kinder-digital-catalogue/playmobil-disney). Les 4 visuels Maxi proviennent de [ColleX](https://www.collexstash.com/en/collections/kinder/kinder-maxi-disney-playmobil). Les fichiers sont dans src/lib/kinder avec leur référence de collection.
