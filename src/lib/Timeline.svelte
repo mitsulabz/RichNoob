@@ -22,7 +22,7 @@
   async function load(){fail=false;try{rules=await loadRules(token)}catch{fail=true}}
   onMount(()=>{void load()});
   async function jump(d:typeof low){
-    selected=months.findIndex(m=>m.ym===d.ym);focus=d.day;
+    expanded='';selected=months.findIndex(m=>m.ym===d.ym);focus=d.day;
     await tick();
     const row=document.getElementById('forecast-day-'+d.day);
     row?.scrollIntoView({block:'center',behavior:'smooth'});
@@ -32,21 +32,20 @@
     const beforeDrop=d.cash>=0 && month.days[d.day]?.cash<0;
     return all || d.items.length || turning || beforeDrop || [1,15,25,month.days.length].includes(d.day) || d===low || d===first || focus===d.day;
   })??[]);
-  let sheet=$state<HTMLDialogElement>();
-  let start=$state(0), end=$state(1);
+  let expanded=$state('');
   const signed=(n:number)=>(n>0?'+':'')+fmt(n);
-  const range=$derived(days.slice(start+1,end+1));
-  const transactions=$derived(range.flatMap(day=>day.items));
-  async function showRange(i:number){
+  function transactions(i:number){
     const at=days.indexOf(visible[i]);
-    // Les soldes sont ceux du soir. À la fin des trois mois, montrer le dernier intervalle.
     const next=visible[i+1]??days[at+1];
-    start=next?at:days.indexOf(visible[i-1]);
-    end=next?days.indexOf(next):at;
+    const start=next?at:days.indexOf(visible[i-1]);
+    const end=next?days.indexOf(next):at;
+    return days.slice(start+1,end+1).flatMap(day=>day.items);
+  }
+  async function toggleDate(key:string,button:HTMLButtonElement){
+    expanded=expanded===key?'':key;
     await tick();
-    if(!sheet)return;
-    sheet.showModal();
-    sheet.scrollTop=0;
+    if(expanded===key && button.getBoundingClientRect().top<0)
+      button.scrollIntoView({block:'start'});
   }
 </script>
 
@@ -85,39 +84,43 @@
   <div class="head"><b>Soldes de fin de mois</b></div>
   <div class="tabs">
     {#each months as m,i}
-      <button aria-pressed={i===selected} onclick={()=>{selected=i;focus=0}}>
+      <button aria-pressed={i===selected} onclick={()=>{expanded='';selected=i;focus=0}}>
         {label(m.ym)}<b class:negative={m.closing<0}>{fmt(m.closing)}</b>
       </button>
     {/each}
   </div>
   <div class="head">
     <b>{label(month.ym,true)}</b>
-    <button class="days-toggle" onclick={()=>{all=!all;focus=0}}>{all?'Dates clés':'Tous les jours'}</button>
+    <button class="days-toggle" onclick={()=>{expanded='';all=!all;focus=0}}>{all?'Dates clés':'Tous les jours'}</button>
   </div>
   <table aria-label={'Soldes estimés de '+label(month.ym,true)}>
     <thead><tr><th scope="col">Date</th><th scope="col">Solde estimé</th></tr></thead>
     <tbody>
       {#each visible as d,i}
+        {@const key=d.ym+'-'+d.day}
+        {@const open=expanded===key}
         <tr id={'forecast-day-'+d.day} class:highlight={d.day===focus} class:important={d===first || d===low}>
-          <th scope="row"><button class="date-link" aria-haspopup="dialog" onclick={()=>showRange(i)}>{d.day} {fullMonth}<span aria-hidden="true"> ›</span></button></th>
+          <th scope="row"><button class="date-link" aria-expanded={open} onclick={e=>toggleDate(key,e.currentTarget)}>{d.day} {fullMonth}<span aria-hidden="true"> ›</span></button></th>
           <td><span class="dot" class:loss={d.cash<0} aria-hidden="true"></span>{fmt(d.cash)}</td>
         </tr>
+        {#if open}
+          <tr class="inline-detail">
+            <td colspan="2">
+              {#each transactions(i) as item}
+                <div class="movement">
+                  <span>{item.title}</span>
+                  <b class:credit={item.value>0}>{signed(item.value)}</b>
+                </div>
+              {:else}
+                <div class="movement">Aucune transaction sur cette période.</div>
+              {/each}
+            </td>
+          </tr>
+        {/if}
       {/each}
     </tbody>
   </table>
-  <dialog class="detail" bind:this={sheet} aria-labelledby="range-title">
-    <div class="sheet-head"><h2 id="range-title">Transactions</h2>
-      <button onclick={()=>sheet?.close()} aria-label="Fermer">×</button>
-    </div>
-    {#each transactions as item}
-      <div class="movement">
-        <span>{item.title}</span>
-        <b class:credit={item.value>0}>{signed(item.value)}</b>
-      </div>
-    {:else}
-      <p>Aucune transaction sur cette période.</p>
-    {/each}
-  </dialog>
+
 {:else}<p>Calcul des trois mois…</p>{/if}
 <style>
   h1{font-size:27px;letter-spacing:-.7px;margin:6px 0}
@@ -155,15 +158,13 @@
   tbody th{padding-block:0}
   .date-link{font:inherit;text-align:left;min-height:44px}
   .date-link span{margin-left:5px;color:var(--c-text2)}
-  :global(body:has(dialog.detail[open])),:global(html:has(dialog.detail[open])){overflow:hidden}
-  .detail{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:560px;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:22px 22px 0 0;background:var(--c-bg);color:var(--c-text);padding:0 16px calc(22px + env(safe-area-inset-bottom,0px));font-size:14px;font-variant-numeric:tabular-nums}
-  .detail::backdrop{background:#08071899}
-  .sheet-head,.movement{display:flex;align-items:center;justify-content:space-between;gap:12px}
-  .sheet-head{position:sticky;top:0;padding:12px 0;background:var(--c-bg)}
-  h2{font-size:20px;letter-spacing:-.4px}
-  .sheet-head button{width:42px;height:42px;border-radius:50%;background:var(--c-surface2);font-size:23px}
-  .movement{padding:10px 0;border-bottom:1px solid var(--c-border)}
+  .date-link{scroll-margin-top:12px}
+  .date-link span{display:inline-block}
+  .date-link[aria-expanded=true] span{transform:rotate(90deg)}
+  .inline-detail td{text-align:left;padding:0 6px 0 16px}
+  .movement{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;font-size:14px;color:var(--c-text2)}
+  .movement+.movement{border-top:1px solid var(--c-border)}
   .movement span{min-width:0;overflow-wrap:anywhere}
-  .movement b{white-space:nowrap}
-  .credit{color:var(--c-green)}
+  .movement b{white-space:nowrap;font-weight:600;color:var(--c-text)}
+  .movement .credit{color:var(--c-green)}
 </style>
