@@ -4,7 +4,7 @@ import type { Session } from './supabase';
 /* Thèmes : chaque clé correspond à un bloc [data-theme='…'] dans app.css.
    dots = aperçu montré dans le sélecteur : trois couleurs représentatives du thème. */
 export const THEMES = [
-  { key: 'light',    label: 'Clair',      dots: ['#f5f5f3', '#ffffff', '#2563eb'] },
+  { key: 'light',    label: 'Clair',      dots: ['#f5f5f3', '#ffffff', '#2972dc'] },
   { key: 'dark',     label: 'Sombre',     dots: ['#0d0d0d', '#1a1a1a', '#d4f53c'] },
   { key: 'pastel',   label: 'Pastel',     dots: ['#fdf6f7', '#ffffff', '#e58fb0'] },
   { key: 'reve',     label: 'Rêve pastel',    dots: ['#fbf5fd', '#d0f4de', '#d94e96'] },
