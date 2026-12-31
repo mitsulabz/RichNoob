@@ -57,9 +57,18 @@ export function limitOf(p: Row) {
   return match ? Math.round(Number(match[1]) * 100) : 0;
 }
 function categoryKey(s: string) {
-  const key = s.trim().toLowerCase();
-  if (/^p[eé]ages?$/.test(key.normalize('NFC'))) return 'péages';
+  const key = s.trim().toLowerCase().normalize('NFC');
+  if (/^comp[eèé]te$/.test(key)) return 'compète';
+  if (/^m[eé]nage$/.test(key)) return 'ménage';
+  if (/^p[eé]ages?$/.test(key)) return 'péages';
   return /^bouffe[\s-]*dehors$/.test(key) ? 'bouffe dehors' : key;
+}
+
+// Ordre des cartes uniquement. L'historique conserve son tri par création.
+const cardOrder = ['courses', 'bouffe dehors', 'essence', 'péages', 'compète', 'ménage'];
+function cardRank(key: string) {
+  const index = cardOrder.indexOf(key);
+  return index < 0 ? cardOrder.length : index;
 }
 
 export function envelopes<T extends Row>(rows: T[]) {
@@ -80,7 +89,10 @@ export function envelopes<T extends Row>(rows: T[]) {
     return {...p,amount:(Math.max(0,plan.used - plan.limit) - before)/100};
   }).reverse();
   const reserved = [...plans.values()].reduce((sum,p) => sum + Math.max(0,p.limit-p.used),0);
-  return {plans,find,movements,reserved:reserved/100};
+  const cards = [...plans.entries()]
+    .sort(([a],[b]) => cardRank(a) - cardRank(b))
+    .map(([,plan]) => plan);
+  return {cards,find,movements,reserved:reserved/100};
 }
 
 export function monthlyReserves(rows: (Row & {ym:string})[]) {

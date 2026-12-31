@@ -50,3 +50,18 @@ for (const label of ['Peages','peage','Péage','PÉAGES','Péages']) {
 }
 assert.equal(envelopes([row('Essence/Plein',105), ...car]).reserved,50);
 console.log('Enveloppes voiture validées');
+
+const monthly = [row('Ménage/@budget 200.00 EUR',0), row('Compète/@budget 400.00 EUR',0)];
+const january = [...monthly, ...car, ...limits];
+const order = ['Courses','Bouffe dehors','Essence','Péages','Compète','Ménage'];
+for(const data of [january, [...january].reverse()]) {
+  const plan = envelopes(data);
+  assert.deepEqual(plan.cards.map(c=>c.cat),order);
+  assert.equal(plan.reserved,2250);
+}
+const extra = envelopes([row('menage/Aide',80),row('compete/Train',405),...january]);
+assert.deepEqual(extra.cards.map(c=>c.cat),order);
+assert.deepEqual(extra.movements.slice(0,2).map(p=>p.amount),[0,5]);
+assert.equal(envelopes(monthly).reserved,600);
+assert.equal(envelopes([row('Loisirs/@budget 10 EUR',0), ...january]).cards.at(-1).cat,'Loisirs');
+console.log('Ordre des six enveloppes validé');

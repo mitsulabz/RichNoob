@@ -12,7 +12,7 @@
 
   import { envelopes, monthlyReserves, budgetLines, isHolder, splitName, type Line } from './budgetLines';
 
-  const BUILD = 'V2.5.1';
+  const BUILD = 'V2.5.2';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -323,9 +323,9 @@
     </div>
 
     {#if planning}<div class="forecast">Les opérations prévues seront conservées en {labelOf(ym)}.</div>{/if}
-    {#if env.plans.size}
+    {#if env.cards.length}
       <div class="envelopes">
-        {#each Array.from(env.plans.values()) as plan (plan.cat)}
+        {#each env.cards as plan (plan.cat)}
           {@const balance=plan.limit-plan.used}
           <button class="envelope" class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+plan.cat}>
             <strong>{plan.cat} <span>＋</span></strong>
