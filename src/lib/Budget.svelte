@@ -10,7 +10,9 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V2.4';
+  import { budgetLines, isHolder, splitName, type Line } from './budgetLines';
+
+  const BUILD = 'V2.4.1';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -67,44 +69,7 @@
   let editBudget = $state(false);
   let budgetDraft = $state<string | number>('');
 
-  /* Catégories : un nom saisi « prag/essence » range la dépense dans la catégorie
-     « prag ». Rien à stocker de plus, la catégorie vit dans le nom — l'historique
-     existant reste donc lisible tel quel. */
-  const splitName = (n: string) => {
-    const i = String(n ?? '').indexOf('/');
-    if (i <= 0) return { cat: '', label: String(n ?? ''), hasLabel: true };
-    const cat = n.slice(0, i).trim();
-    const label = n.slice(i + 1).trim();
-    return cat ? { cat, label: label || cat, hasLabel: !!label } : { cat: '', label: n, hasLabel: true };
-  };
-
-  // « prag/ » sans libellé ni montant : marque-place qui fait exister la catégorie vide
-  const isHolder = (p: Purchase) => splitName(p.name).cat !== '' && !splitName(p.name).hasLabel && p.amount === 0;
-  type Line = { kind: 'one'; p: Purchase }
-    | { kind: 'cat'; cat: string; items: Purchase[]; holders: Purchase[]; total: number };
-  // les dépenses arrivent déjà de la plus récente à la plus ancienne : une catégorie
-  // se place donc à la position de son ajout le plus récent
-  const lines = $derived.by<Line[]>(() => {
-    const out: Line[] = [];
-    const seen = new Map<string, Line & { kind: 'cat' }>();
-    for (const p of purchases) {
-      const { cat } = splitName(p.name);
-      if (!cat) { out.push({ kind: 'one', p }); continue; }
-      const holder = isHolder(p);
-      const key = cat.toLowerCase();
-      const hit = seen.get(key);
-      if (hit) {
-        if (holder) hit.holders.push(p);
-        else { hit.items.push(p); hit.total += p.amount; }
-        continue;
-      }
-      const line: Line & { kind: 'cat' } = { kind: 'cat', cat,
-        items: holder ? [] : [p], holders: holder ? [p] : [], total: holder ? 0 : p.amount };
-      seen.set(key, line);
-      out.push(line);
-    }
-    return out;
-  });
+  const lines = $derived(budgetLines(purchases));
   let openCats = $state<Record<string, boolean>>({});
   const toggleCat = (c: string) => (openCats = { ...openCats, [c.toLowerCase()]: !openCats[c.toLowerCase()] });
 
