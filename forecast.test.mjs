@@ -61,9 +61,15 @@ const auto=project(flow,manual,'2027-01','2026-12-31',true,12);
 assert.deepEqual(auto.slice(0,4).map(m=>m.debt),[120000,120000,0,0]);
 assert.deepEqual(auto.flatMap(m=>m.days.filter(d=>d.items.some(i=>i.loggias)).map(d=>[m.ym,d.day,d.cash])),
   [['2027-03',1,90000],['2027-03',28,0],['2027-04',5,0]]);
-assert.equal(auto[2].days[0].items[0].title,next+' · retard');
+assert.equal(auto[2].days[0].items[0].title,next+' · retard avant janvier 2027');
 assert.equal(auto[2].days[5].cash,10000);
 assert.equal(project(flow,manual,'2027-04','2027-04-01',true)[0].opening,0);
 assert.equal(project(flow,manual,'2027-01','2026-12-31',false)[0].closing,30000);
 for(const m of auto)for(const d of m.days)assert.equal(d.previous+d.change,d.cash);
 console.log('Rattrapage des Loggias validé');
+
+const april=project([row(next,600,'2027-01-01'),row(next,600,'2027-04-01'),
+  row('Revenu',-1200,'2027-04-05')],manual,'2027-01','2026-12-31',true,12)[3];
+assert.deepEqual(april.days[4].items.filter(i=>i.loggias).map(i=>i.title),
+  ['Loggias 2e · janvier 2027 (retard)','Loggias 2e · avril 2027 (échéance)']);
+assert.equal(april.closing,0);

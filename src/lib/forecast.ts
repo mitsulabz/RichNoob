@@ -70,10 +70,10 @@ export function project(history:Row[],rules:Rule[],from:string,_today:string,def
         debt+=amount;
         if(amount>0 && /loggias/i.test(rule.title)){
           const day=Number(r.at.slice(8,10))||rule.day;
-          const title=rule.title.split(' (dont')[0];
+          const title=rule.title.split(' (dont')[0].replace(/ – virement$/i,'');
           const overdue=Number(/dont (\d+) € de retard/.exec(rule.title)?.[1]??0)*100;
           const late=Math.min(amount,overdue);
-          if(late)dues.push({ym,day,title:title+' · retard',amount:late,late:true});
+          if(late)dues.push({ym,day,title,amount:late,late:true});
           if(amount>late)dues.push({ym,day,title,amount:amount-late,late:false});
         }
         continue;
@@ -120,7 +120,11 @@ export function project(history:Row[],rules:Rule[],from:string,_today:string,def
         while(d.ym>='2027-03' && cursor<dues.length){
           const due=dues[cursor];
           if(due.ym>d.ym || (due.ym===d.ym && due.day>d.day) || due.amount>floor[index]-deduction)break;
-          d.items.push({title:due.title,value:-due.amount,estimate:true,loggias:true});
+          // Conserver l’échéance d’origine même si le virement est décalé.
+          const period=new Date(due.ym+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+          const label=due.late ? 'retard avant '+period
+            : due.ym<d.ym ? period+' (retard)' : period+' (échéance)';
+          d.items.push({title:due.title+' · '+label,value:-due.amount,estimate:true,loggias:true});
           d.change-=due.amount;
           paid+=due.amount;
           deduction+=due.amount;
