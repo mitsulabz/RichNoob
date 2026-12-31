@@ -3,11 +3,11 @@
   import {loadRules} from './supabase';
   import {project,type Rule,type Row} from './forecast';
   let {history,today,ym,token}:{history:Row[];today:string;ym:string;token:string}=$props();
-  let rules=$state<Rule[]>([]), fail=$state(false), defer=$state(true), selected=$state(0), all=$state(false), focus=$state(0);
+  let rules=$state<Rule[]>([]), fail=$state(false), selected=$state(0), all=$state(false), focus=$state(0);
   const anchor=$derived(rules.map(r=>r.start_ym).sort()[0]||today.slice(0,7));
   const target=$derived(ym<anchor ? anchor : ym);
   const from=$derived(target.slice(0,4)+'-01');
-  const months=$derived(project(history,rules,from,today,defer,12));
+  const months=$derived(project(history,rules,from,today,true,12));
   $effect(()=>{
     const initial=target;
     selected=Number(initial.slice(5))-1;
@@ -86,8 +86,7 @@
       <button class="warning" onclick={()=>jump(first)}>Solde négatif dès le {date(first)} · {fmt(first.cash)} ›</button>
     {:else}<p>Solde positif ou nul sur l’année.</p>{/if}
   </div>
-  <label class="option"><input type="checkbox" bind:checked={defer} onchange={()=>{expanded='';focus=0}}/>charge des loggias pas payée jusqu'a nouvel ordre</label>
-  {#if defer && month.debt>0}<p>Loggias · {fmt(month.debt)} restent à prévoir fin {label(month.ym)}</p>{/if}
+  {#if month.debt>0}<p>Loggias · {fmt(month.debt)} restent à prévoir fin {label(month.ym)}</p>{/if}
   <div class="head"><b>Soldes de fin de mois</b></div>
   <div class="tabs">
     {#each months as m,i}
@@ -140,7 +139,7 @@
   button{font:inherit;background:none;color:inherit;border:0;cursor:pointer;min-height:40px}
   .panel{border:1px solid var(--c-border);border-radius:16px;background:var(--c-surface);padding:12px}
   .panel{margin-top:14px}
-  .lowest,.head,.axis,.tabs,.option{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .lowest,.head,.axis,.tabs{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .lowest{width:100%;text-align:left;color:var(--c-text2);font-size:13px}
   .lowest span+span{font-size:24px}
   strong{display:block;color:var(--c-green);font-size:26px;margin:3px 0 6px;letter-spacing:-.6px}
@@ -148,7 +147,7 @@
   svg{display:block;width:100%;max-height:144px}
   .axis{gap:0}.axis span{flex:1;text-align:center;font-size:11px}.axis .chosen{color:var(--c-text);font-weight:800}
   .warning{background:color-mix(in srgb,var(--c-red) 11%,var(--c-surface));font-size:13px;font-weight:600;margin-top:8px;border-radius:10px;width:100%}
-  .option{justify-content:flex-start;min-height:46px;font-size:14px;cursor:pointer}
+
   input{width:21px;height:21px;accent-color:var(--c-accent)}
   .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--c-surface2);margin:4px 0 12px}
   .tabs button{flex:1;min-width:0;font-size:13px;padding:8px 0;border-radius:11px;text-transform:capitalize}
