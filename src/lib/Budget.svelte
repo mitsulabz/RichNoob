@@ -16,7 +16,7 @@
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
   const colors = ['#1f9d55', tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
 
-  const BUILD = 'V2.6.4';
+  const BUILD = 'V2.6.5';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {

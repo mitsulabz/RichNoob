@@ -71,8 +71,10 @@
       const added=live&&sameMonth?movements.filter(m=>!previousIds.has(m.id)&&m.amount!==0):[];
       previousIds=new Set(movements.map(m=>m.id));
       if(!sameMonth||lucky!==index)lucky=-1;
+      // Toute espèce affichée après chargement rejoint le nid, même en prévision.
+      // Seules les nouvelles opérations du mois en cours déclenchent les tirages.
+      if(!book.seen.includes(index))book.seen.push(index);
       if(live && (snapshot.base||snapshot.cash!==0||added.length)){
-        if(!book.seen.includes(index))book.seen.push(index);
         const changes=transitions(date,snapshot.base,snapshot.cash/100,added);
         for(const change of changes){
           lucky=change.shiny?change.level:-1;
@@ -139,9 +141,9 @@
     </div>
     <div class="grid">
       {#each stages as _,i}
-        <div class="tile" class:here={current&&level===i&&book.seen.includes(i)}>
+        <div class="tile" class:here={ready&&level===i&&book.seen.includes(i)}>
           <Noob mini level={i} locked={!book.seen.includes(i)} shiny={book.rare.includes(i)}/>
-          {#if i===level && current && book.seen.includes(i)}<small>Actuel</small>{/if}
+          {#if i===level && ready && book.seen.includes(i)}<small>{current?'Actuel':'Affiché'}</small>{/if}
         </div>
       {/each}
     </div>
