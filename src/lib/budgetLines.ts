@@ -12,17 +12,17 @@ export const splitName = (n: string) => {
 };
 
 // « prag/ » sans libellé ni montant : marque-place qui fait exister la catégorie vide
-export const isHolder = (p: Purchase) => splitName(p.name).cat !== '' && !splitName(p.name).hasLabel && p.amount === 0;
+export const isHolder = (p: Purchase) => p.amount === 0 && (limitOf(p) > 0 || (splitName(p.name).cat !== '' && !splitName(p.name).hasLabel));
 export type Line = { kind: 'one'; p: Purchase }
   | { kind: 'cat'; cat: string; items: Purchase[]; holders: Purchase[]; total: number };
 // Les lignes arrivent par date de création décroissante. La première saisie
 // du mois encore présente (y compris une catégorie vide) fixe la position.
-export function budgetLines(purchases: Purchase[]): Line[] {
+export function budgetLines(purchases: Purchase[], env = envelopes(purchases)): Line[] {
   const out: Line[] = [];
   const seen = new Map<string, Line & { kind: 'cat' }>();
   for (let i = purchases.length - 1; i >= 0; i--) {
     const p = purchases[i];
-    const { cat } = splitName(p.name);
+    const cat = env.find(p)?.cat ?? splitName(p.name).cat;
     if (!cat) { out.push({ kind: 'one', p }); continue; }
     const holder = isHolder(p);
     const key = cat.toLowerCase();
@@ -45,4 +45,48 @@ export function budgetLines(purchases: Purchase[]): Line[] {
     }
   }
   return out.reverse();
+}
+
+// Une enveloppe est un marque-place mensuel à zéro euro, jamais une dépense.
+// Les achats restent enregistrés à leur montant réel.
+type Row = Pick<Purchase, 'name' | 'amount'>;
+export function limitOf(p: Row) {
+  if (p.amount !== 0) return 0;
+  const {cat,label} = splitName(p.name);
+  const match = cat && /^@budget (\d{1,6}(?:\.\d{1,2})?) EUR$/.exec(label);
+  return match ? Math.round(Number(match[1]) * 100) : 0;
+}
+function categoryKey(s: string) {
+  const key = s.trim().toLowerCase();
+  return /^bouffe[\s-]*dehors$/.test(key) ? 'bouffe dehors' : key;
+}
+
+export function envelopes<T extends Row>(rows: T[]) {
+  const plans = new Map<string, {cat:string; limit:number; used:number; marker:T}>();
+  for (const marker of rows) {
+    const limit = limitOf(marker);
+    if (!limit) continue;
+    const {cat} = splitName(marker.name);
+    plans.set(categoryKey(cat), {cat,limit,used:0,marker});
+  }
+  const find = (p: Row) => plans.get(categoryKey(splitName(p.name).cat || p.name));
+  // Rejouer du plus ancien au plus récent pour isoler la part qui touche le portefeuille.
+  const movements = rows.slice().reverse().map(p => {
+    const plan = find(p);
+    if (!plan || !p.amount) return p;
+    const before = Math.max(0,plan.used - plan.limit);
+    plan.used += Math.round(p.amount * 100);
+    return {...p,amount:(Math.max(0,plan.used - plan.limit) - before)/100};
+  }).reverse();
+  const reserved = [...plans.values()].reduce((sum,p) => sum + Math.max(0,p.limit-p.used),0);
+  return {plans,find,movements,reserved:reserved/100};
+}
+
+export function monthlyReserves(rows: (Row & {ym:string})[]) {
+  const months = new Map<string, Row[]>();
+  for (const row of rows) {
+    if (!months.has(row.ym)) months.set(row.ym, []);
+    months.get(row.ym)!.push(row);
+  }
+  return new Map([...months].map(([ym,items]) => [ym,envelopes(items).reserved]));
 }

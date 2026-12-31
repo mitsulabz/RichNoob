@@ -100,10 +100,10 @@ export async function loadPurchases(token: string, ym: string): Promise<Purchase
 
 // Historique minimal, paginé dans l’ordre réel des opérations.
 export async function loadRecentPurchases(token:string,fromYm:string) {
-  const history: {ym:string;amount:number;at:string}[]=[];
+  const history: {ym:string;name:string;amount:number;at:string}[]=[];
   for(;;){
-    const rows=await req(token,`richnoob_purchases?select=ym,amount,at&ym=gte.${fromYm}&order=created_at.asc,id.asc&limit=500&offset=${history.length}`);
-    for(const row of rows)history.push({ym:row.ym,at:row.at,amount:+row.amount});
+    const rows=await req(token,`richnoob_purchases?select=ym,name,amount,at&ym=gte.${fromYm}&order=created_at.asc,id.asc&limit=500&offset=${history.length}`);
+    for(const row of rows)history.push({ym:row.ym,name:row.name,at:row.at,amount:+row.amount});
     if(rows.length<500)return history;
   }
 }

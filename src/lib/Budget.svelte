@@ -10,9 +10,9 @@
     type Purchase,
   } from './supabase';
 
-  import { budgetLines, isHolder, splitName, type Line } from './budgetLines';
+  import { envelopes, monthlyReserves, budgetLines, isHolder, splitName, type Line } from './budgetLines';
 
-  const BUILD = 'V2.4.1';
+  const BUILD = 'V2.5';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -44,7 +44,9 @@
 
   let today=$state(todayIso());
   const thisYm=$derived(today.slice(0,7));
-  let rows=$state<Entry[]>([]);
+  let history=$state<(Entry & {name:string})[]>([]);
+  const reserves=$derived(monthlyReserves(history));
+  const rows=$derived([...history,...Array.from(reserves, ([ym,amount])=>({ym,amount,at:ym+'-01'}))]);
   let loaded=$state('');
   let serial=0;
   const lastMonth=$derived(thisYm>'2027-12'?thisYm:'2027-12');
@@ -69,7 +71,31 @@
   let editBudget = $state(false);
   let budgetDraft = $state<string | number>('');
 
-  const lines = $derived(budgetLines(purchases));
+  const env = $derived(envelopes(purchases));
+  const lines = $derived(budgetLines(purchases, env));
+  let nameInput = $state<HTMLInputElement>();
+  function startPurchase(cat:string) {
+    const label = name.includes('/') ? splitName(name).label : name;
+    name = cat + '/' + (name.endsWith('/') ? '' : label);
+    nameInput?.focus();
+  }
+  async function editLimit(cat:string, marker?:Purchase) {
+    const current=env.find({name:cat,amount:0})?.limit;
+    const input=prompt('Budget de « '+cat+' » en € (0 pour retirer le budget)',current ? String(current/100) : '');
+    if(input===null || !input.trim())return;
+    const value=num(input);
+    if(!/^\d{1,6}([.,]\d{1,2})?$/.test(input.trim()) || cat.length>95){err='Montant ou nom de catégorie invalide';return;}
+    if(!value&&!marker)return;
+    const title=cat+'/@budget '+value.toFixed(2)+' EUR';
+    busy=true;
+    try {
+      const tk=await token();
+      if(marker) await updatePurchase(tk,marker.id,{name:value?title:cat+'/'});
+      else await addPurchase(tk,{ym,name:title,amount:0,at:ym+'-01'});
+      await load();
+    } catch(e:unknown){err=e instanceof Error?e.message:'Erreur';}
+    finally {busy=false;}
+  }
   let openCats = $state<Record<string, boolean>>({});
   const toggleCat = (c: string) => (openCats = { ...openCats, [c.toLowerCase()]: !openCats[c.toLowerCase()] });
 
@@ -77,7 +103,7 @@
   const income = $derived(purchases.reduce((s, p) => (p.amount < 0 ? s - p.amount : s), 0));
   // une rentrée vient s'ajouter à ce qu'il y a à dépenser ce mois-ci
   const pot = $derived((budget ?? 0) + income);
-  const left = $derived(pot - spent);
+  const left = $derived((Math.round(pot*100) - Math.round(spent*100) - Math.round(env.reserved*100))/100);
   const pct = $derived(pot > 0 ? Math.round((spent / pot) * 100) : 0);
   const prevBudget = $derived(months.find((m) => m.ym < ym)?.budget ?? null);
   const who = (p: Purchase) => {
@@ -117,8 +143,8 @@
       ]);
       if(request!==serial || ym!==requested)return;
       budget=m.budget; purchases=p; months=ms; profiles=prof;
-      const recent=partial?[...rows.filter(r=>r.ym<requested),...entries]:entries;
-      rows=recent; loaded=requested;
+      const recent=partial?[...history.filter(r=>r.ym<requested),...entries]:entries;
+      history=recent; loaded=requested;
       const tot: Record<string, number> = {};
       const inc: Record<string, number> = {};
       for (const r of recent) {
@@ -271,7 +297,7 @@
     </div>
 
     <div class="card hero">
-      <Game {budget} {left} {ym} {today} {months} {rows} {purchases} ready={loaded===ym} user={$session?.user.id??''}>
+      <Game {budget} {left} {ym} {today} {months} {rows} purchases={env.movements} ready={loaded===ym} user={$session?.user.id??''}>
       <div class="lab">{planning?'Solde prévisionnel':'Reste à dépenser'}</div>
       <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
       </Game>
@@ -297,8 +323,22 @@
     </div>
 
     {#if planning}<div class="forecast">Les opérations prévues seront conservées en {labelOf(ym)}.</div>{/if}
+    {#if env.plans.size}
+      <div class="envelopes">
+        {#each Array.from(env.plans.values()) as plan (plan.cat)}
+          {@const balance=plan.limit-plan.used}
+          <button class="envelope" class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+plan.cat}>
+            <strong>{plan.cat} <span>＋</span></strong>
+            <b>{eur(Math.abs(balance)/100)}</b>
+            <small>{balance<0?'de dépassement': 'disponibles'} sur {eur(plan.limit/100)}</small>
+            <progress max={plan.limit} value={Math.max(0,plan.used)} aria-label={plan.cat}></progress>
+          </button>
+        {/each}
+      </div>
+      <div class="reserved">{eur(env.reserved)} encore réservés hors portefeuille</div>
+    {/if}
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
-      <input class="nm" type="text" placeholder={credit ? 'Rentrée (ex : salaire)' : 'Dépense (ex : courses)'} bind:value={name} />
+      <input bind:this={nameInput} class="nm" type="text" placeholder={credit ? 'Rentrée (ex : salaire)' : 'Dépense (ex : courses)'} bind:value={name} />
       <!-- le clavier numérique de l'iPhone n'a pas de signe moins : ce bouton tient ce rôle -->
       <button class="sign" class:credit type="button" onclick={() => (credit = !credit)}
         aria-pressed={credit} title={credit ? 'Rentrée d’argent' : 'Dépense'}
@@ -361,6 +401,10 @@
             <button class="del" onclick={() => openDelete(l)} aria-label="Supprimer dans {l.cat}">✕</button>
           </div>
           {#if open}
+            {@const plan=env.find({name:l.cat,amount:0})}
+            <button class="mini ghost" disabled={busy} onclick={()=>editLimit(l.cat,plan?.marker)}>
+              {plan?'Modifier le budget de '+eur(plan.limit/100):'Définir un budget'}
+            </button>
             {#each l.items as p (p.id)}
               <div class="row sub">
                 <button class="rinfo" onclick={() => rename(p)}>
@@ -385,7 +429,7 @@
         {#each months.filter((m) => m.ym !== ym && m.ym<=thisYm).slice(0, 6) as m (m.ym)}
           {@const dep = monthTotals[m.ym] ?? 0}
           {@const inc = monthIncomes[m.ym] ?? 0}
-          {@const rest = m.budget + inc - dep}
+          {@const rest = m.budget + inc - dep - (reserves.get(m.ym) ?? 0)}
           <button class="row past" disabled={busy} onclick={() => selectMonth(m.ym)}>
             <span class="rinfo">
               <span class="rname">{labelOf(m.ym)}</span>
@@ -457,6 +501,16 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .section-title { font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.06em; color:var(--c-text3); margin:18px 0 8px; }
 .list { display:flex; flex-direction:column; gap:6px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }
+.envelopes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.envelope { background:var(--c-surface); border:1px solid var(--c-border); border-radius:var(--r-md); color:var(--c-text); text-align:left; font:inherit; padding:11px; display:grid; gap:4px; cursor:pointer; min-width:0; overflow-wrap:anywhere; }
+.envelope strong { font-size:13px; }
+.envelope span { float:right; color:var(--c-accent); }
+.envelope b { font-size:18px; font-variant-numeric:tabular-nums; }
+.envelope small,.reserved { font-size:11px; color:var(--c-text2); }
+.reserved { text-align:center; margin:6px 0 10px; }
+.envelope progress { width:100%; min-width:0; height:6px; accent-color:var(--c-accent); }
+.envelope.over b { color:var(--c-red); }
+.envelope.over progress { accent-color:var(--c-red); }
 .row.past { cursor:pointer; }
 .cathead { cursor:pointer; }
 .chev { display:inline-block; margin-left:7px; color:var(--c-text3); font-size:14px; line-height:1; transform:translateY(-1px); transition:transform .15s; }

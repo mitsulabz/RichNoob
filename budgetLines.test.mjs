@@ -17,3 +17,24 @@ assert.deepEqual(mixed[1].holders, [holder]);
 assert.equal(mixed[1].items.length, 1);
 assert.deepEqual(budgetLines([]), []);
 console.log('Ordre des catégories et des opérations validé');
+
+import { envelopes, monthlyReserves } from './src/lib/budgetLines.ts';
+const limits = [row('Courses/@budget 1200.00 EUR',0), row('Bouffe dehors/@budget 300.00 EUR',0)];
+function check(wallet, ...expenses) {
+  const rows = [...expenses, ...limits];
+  const {reserved, movements} = envelopes(rows);
+  const gross = rows.reduce((a,r)=>a+Math.round(r.amount*100),0);
+  assert.equal(625659-gross-Math.round(reserved*100), Math.round(wallet*100));
+  assert.equal(475659-movements.reduce((a,r)=>a+Math.round(r.amount*100),0),Math.round(wallet*100));
+}
+check(4756.59);
+check(4756.59,row('courses/Carrefour',1199.99),row('BouffeDehors/Midi',300));
+check(4756.59,row('Courses',1200));
+check(4756.58,row('courses/Fin',0.02),row('Courses/Début',1199.99));
+check(4736.59,row('Bouffe dehors/Pizza',320),row('Courses/',12));
+check(4706.59,row('BouffeDehors/Soir',330),row('Courses/Test',1220));
+check(4756.59,row('Courses/Retour',-30),row('Courses/Test',1220));
+check(4746.59,row('Taxi',10));
+assert.deepEqual(budgetLines([row('BouffeDehors/Test',3),...limits]).map(l=>l.items.length),[0,1]);
+assert.equal(monthlyReserves([...limits.map(p=>({...p,ym:'2027-01'})),{...row('Courses/test',20),ym:'2026-12'}]).get('2027-01'),1500);
+console.log('Enveloppes validées');
