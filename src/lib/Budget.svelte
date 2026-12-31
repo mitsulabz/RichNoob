@@ -16,7 +16,7 @@
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
   const colors = ['#1f9d55', tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
 
-  const BUILD = 'V2.6.3';
+  const BUILD = 'V2.6.4';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -433,7 +433,7 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .card { background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-lg); padding:18px; }
 .hero { display:flex; flex-direction:column; gap:6px; padding:12px 16px; }
 .hero .big { text-align:center; }
-.big { margin-top:-4px; overflow-wrap:anywhere; font-size:clamp(26px,8vw,40px); font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
+.big { margin-top:-4px; overflow-wrap:anywhere; font-size:clamp(34px,10.8vw,54px); font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
 .binline { display:flex; align-items:center; gap:6px; }
 .binline input { min-width:0; flex:1; padding:7px 9px; border:1px solid var(--c-border); border-radius:9px; background:var(--c-bg); color:var(--c-text); font-size:15px; text-align:right; font-family:var(--font); }
 .mini { border:none; border-radius:8px; background:var(--c-accent); color:var(--c-accent-fg); font-size:13px; font-weight:600; padding:7px 10px; cursor:pointer; font-family:var(--font); }
