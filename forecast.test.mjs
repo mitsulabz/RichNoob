@@ -51,3 +51,19 @@ const visits=annual.flatMap(m=>m.days.filter(d=>d.items.some(i=>i.title==='Servi
 assert.equal(visits.length,26);
 for(const v of visits)assert.equal(new Date(v.ym+'-'+String(v.day).padStart(2,'0')+'T12:00:00').getDay(),3);
 console.log('Douze mois et reports validés');
+
+const old='Loggias 2e (dont 600 € de retard)', next='Loggias 2e';
+const manual=[old,next].map(name=>({...rule(name,'manual',1),start_ym:'2027-01'}));
+const flow=[row('comptes/Test',-1500,'2027-01-01'),row(old,1200,'2027-01-01'),
+  row('Charge',800,'2027-03-06'),row('Revenu',-500,'2027-03-28'),
+  row(next,600,'2027-04-01'),row('Revenu',-600,'2027-04-05')];
+const auto=project(flow,manual,'2027-01','2026-12-31',true,12);
+assert.deepEqual(auto.slice(0,4).map(m=>m.debt),[120000,120000,0,0]);
+assert.deepEqual(auto.flatMap(m=>m.days.filter(d=>d.items.some(i=>i.loggias)).map(d=>[m.ym,d.day,d.cash])),
+  [['2027-03',1,90000],['2027-03',28,0],['2027-04',5,0]]);
+assert.equal(auto[2].days[0].items[0].title,next+' · retard');
+assert.equal(auto[2].days[5].cash,10000);
+assert.equal(project(flow,manual,'2027-04','2027-04-01',true)[0].opening,0);
+assert.equal(project(flow,manual,'2027-01','2026-12-31',false)[0].closing,30000);
+for(const m of auto)for(const d of m.days)assert.equal(d.previous+d.change,d.cash);
+console.log('Rattrapage des Loggias validé');

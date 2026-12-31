@@ -37,7 +37,7 @@
   // Comparer les soldes en centimes, y compris au passage d'un mois au suivant.
   function changed(d:typeof low){
     const previous=d.day===1 ? days[days.indexOf(d)-1]?.cash : d.previous;
-    return d.cash!==(previous??d.previous);
+    return d.items.some(item=>item.loggias) || d.cash!==(previous??d.previous);
   }
   const visible=$derived(month?.days.filter(d=>all||changed(d))??[]);
   let expanded=$state('');
@@ -87,7 +87,7 @@
     {:else}<p>Solde positif ou nul sur l’année.</p>{/if}
   </div>
   <label class="option"><input type="checkbox" bind:checked={defer} onchange={()=>{expanded='';focus=0}}/>charge des loggias pas payée jusqu'a nouvel ordre</label>
-  {#if defer && month.debt>0}<p>Loggias · {fmt(month.debt)} restent dus fin {label(month.ym)}</p>{/if}
+  {#if defer && month.debt>0}<p>Loggias · {fmt(month.debt)} restent à prévoir fin {label(month.ym)}</p>{/if}
   <div class="head"><b>Soldes de fin de mois</b></div>
   <div class="tabs">
     {#each months as m,i}
