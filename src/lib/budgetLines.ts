@@ -58,6 +58,7 @@ export function limitOf(p: Row) {
 }
 function categoryKey(s: string) {
   const key = s.trim().toLowerCase();
+  if (/^p[eé]ages?$/.test(key.normalize('NFC'))) return 'péages';
   return /^bouffe[\s-]*dehors$/.test(key) ? 'bouffe dehors' : key;
 }
 

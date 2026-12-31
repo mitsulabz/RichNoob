@@ -38,3 +38,15 @@ check(4746.59,row('Taxi',10));
 assert.deepEqual(budgetLines([row('BouffeDehors/Test',3),...limits]).map(l=>l.items.length),[0,1]);
 assert.equal(monthlyReserves([...limits.map(p=>({...p,ym:'2027-01'})),{...row('Courses/test',20),ym:'2026-12'}]).get('2027-01'),1500);
 console.log('Enveloppes validées');
+
+const car = [row('Essence/@budget 100.00 EUR',0), row('Péages/@budget 50.00 EUR',0)];
+assert.equal(envelopes([...car,...limits]).reserved,1650);
+for (const label of ['Peages','peage','Péage','PÉAGES','Péages']) {
+  const trips = [row(label+'/Autoroute',51), row('essence/Plein',80), ...car];
+  const result = envelopes(trips);
+  assert.equal(result.reserved,20);
+  assert.deepEqual(result.movements.map(p=>p.amount),[1,0,0,0]);
+  assert.equal(budgetLines(trips).length,2);
+}
+assert.equal(envelopes([row('Essence/Plein',105), ...car]).reserved,50);
+console.log('Enveloppes voiture validées');
