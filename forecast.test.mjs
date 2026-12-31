@@ -9,7 +9,7 @@ const rows=[row('comptes/Test',-500),row('Retraite',-100),row('Déjà reçu',100
 const run=(entries,defer=false,today='2030-11-30')=>project(entries,rules,ym,today,defer);
 const [dec,jan,feb]=run(rows);
 assert.equal(monthAt(ym,1),'2031-01');
-assert.equal(dec.days[19].cash,-9000);
+assert.equal(dec.days[19].cash,-10100);
 assert.equal(dec.closing,-100);
 assert.equal(jan.opening,-100);
 assert.equal(jan.closing,800);
@@ -22,6 +22,17 @@ assert.equal(run([...rows,row('Courses/Test',12)])[0].closing,-100);
 assert.equal(run([...rows,row('Courses/Test',32)])[0].closing,-200);
 assert.equal(run([...rows,row('Charges',65,'2031-01-06')])[1].closing,300);
 assert.equal(run([...rows,row('comptes/Test',-10,'2031-01-01')])[1].opening,1000);
-assert.equal(run(rows,false,'2030-12-10')[0].days[8].variable,0);
+assert.equal(run(rows,false,'2030-12-10')[0].days[8].change,0);
 assert.equal(run(rows,false,'2030-12-10')[0].closing,-100);
 console.log('Chronologie sur trois mois validée');
+
+const recurring={name:'Service',title:'Service',kind:'envelope',day:13,start_ym:'2027-01',interval_days:14,amount:20};
+const entries=[row('Service/@budget 99.00 EUR',0,'2027-01-01'),row('Courses/@budget 50 EUR',0,'2027-01-01')];
+const simulate=(r)=>project(r,[recurring],'2027-01','2026-12-31');
+const schedule=simulate(entries);
+assert.deepEqual(schedule.map(m=>m.days.filter(d=>d.change).map(d=>d.day)),[[6,13,27],[10,24],[10,24]]);
+assert.equal(schedule[0].closing,-9000);
+assert.equal(simulate([...entries,row('Service/Test',20,'2027-01-13')])[0].closing,-9000);
+assert.equal(simulate([...entries,row('Courses/Test',60,'2027-01-10')])[0].closing,-10000);
+assert.deepEqual(project([],[recurring],'2027-06','2027-06-01')[0].days.filter(d=>d.change).map(d=>d.day),[2,16,30]);
+console.log('Échéances et mois à trois passages validés');

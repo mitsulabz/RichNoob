@@ -160,7 +160,7 @@ export async function saveSale(token:string,id:string|null,patch:{name:string;pr
   if(data?.length!==1)throw Error();
 }
 export async function loadRules(token:string):Promise<import('./forecast').Rule[]> {
-  const data=await req(token,'richnoob_forecast_rules?select=name,title,kind,day,amount,start_ym');
+  const data=await req(token,'richnoob_forecast_rules?select=name,title,kind,day,amount,start_ym,interval_days');
   if(!Array.isArray(data)||!data.length)throw Error();
   return data.map(r=>({...r,amount:r.amount==null?null:Number(r.amount)}));
 }
