@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {project,monthAt} from './src/lib/forecast.ts';
+const ym='2030-12';
+const rule=(name,kind,day,amount=null)=>({name,title:name,kind,day,amount,start_ym:ym});
+const rules=[rule('comptes/Test','opening',1),rule('Retraite','monthly',28,-100),rule('Déjà reçu','offset',1),
+  rule('Charges','monthly',6,60),rule('Facture','dated',20),rule('Manuel','manual',1),rule('Courses','envelope',1,31)];
+const row=(name,amount,at=ym+'-01')=>({ym:at.slice(0,7),at,name,amount});
+const rows=[row('comptes/Test',-500),row('Retraite',-100),row('Déjà reçu',100),row('Charges',70),row('Facture',450),row('Manuel',50),row('Courses/@budget 31.00 EUR',0)];
+const run=(entries,defer=false,today='2030-11-30')=>project(entries,rules,ym,today,defer);
+const [dec,jan,feb]=run(rows);
+assert.equal(monthAt(ym,1),'2031-01');
+assert.equal(dec.days[19].cash,-9000);
+assert.equal(dec.closing,-100);
+assert.equal(jan.opening,-100);
+assert.equal(jan.closing,800);
+assert.equal(feb.closing,1700);
+assert.equal(feb.days.length,28);
+const withDelay=run(rows,true);
+assert.equal(withDelay[2].debt,5000);
+assert.equal(withDelay[2].closing,6700);
+assert.equal(run([...rows,row('Courses/Test',12)])[0].closing,-100);
+assert.equal(run([...rows,row('Courses/Test',32)])[0].closing,-200);
+assert.equal(run([...rows,row('Charges',65,'2031-01-06')])[1].closing,300);
+assert.equal(run([...rows,row('comptes/Test',-10,'2031-01-01')])[1].opening,1000);
+assert.equal(run(rows,false,'2030-12-10')[0].days[8].variable,0);
+assert.equal(run(rows,false,'2030-12-10')[0].closing,-100);
+console.log('Chronologie sur trois mois validée');

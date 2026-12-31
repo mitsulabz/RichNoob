@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Sales from './Sales.svelte';
+  import Timeline from './Timeline.svelte';
   import Kinder from './Kinder.svelte';
   import Game from './Game.svelte';
   import type {Entry} from './game';
@@ -16,7 +18,17 @@
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
   const colors = ['#1f9d55', tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
 
-  const BUILD = 'V2.7';
+  let section=$state(0);
+  const tabs=[
+    ['Budget','M3 7a3 3 0 0 1 3-3h12v3M3 7v11a2 2 0 0 0 2 2h16V7H5a2 2 0 0 1 0-4 M21 11h-5a2.5 2.5 0 0 0 0 5h5'],
+    ['Ventes','M3 4v7l10 10 8-8L11 3H4a1 1 0 0 0-1 1z M9 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0'],
+    ['Chronologie','M3 4v16h18 M6 14l5-5 4 3 6-7']
+  ];
+  function go(i:number){
+    section=i;
+    window.scrollTo(0,0);
+  }
+  const BUILD = 'V3.0';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -279,6 +291,7 @@
       <p class="caption">Connecté en tant que {$session?.user?.email}</p>
     </div>
   {:else}
+    <div hidden={section!==0}>
     <div class="monthbar">
       <button class="icon" disabled={busy} onclick={() => shiftMonth(-1)} aria-label="Mois précédent">‹</button>
       <select class="month" aria-label="Choisir le mois" disabled={busy} value={ym} onchange={e=>selectMonth(e.currentTarget.value)}>
@@ -390,6 +403,22 @@
       {/if}
     </div>
 
+    </div>
+    {#if $session && section===1}
+      <Sales token={$session.access_token}/>
+    {:else if $session && section===2}
+      {#if err}<p role="alert">{err}</p>{/if}
+      {#if loaded===ym}<Timeline {history} {today} {ym} token={$session.access_token}/>
+      {:else}<p>Chargement…</p>{/if}
+    {/if}
+    <nav class="dock" aria-label="Navigation principale">
+      {#each tabs as t,i}
+        <button aria-current={section===i?'page':undefined} onclick={()=>go(i)}>
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={t[1]}/></svg>
+          {t[0]}
+        </button>
+      {/each}
+    </nav>
   {/if}
 
   {#if showSettings}
@@ -419,7 +448,13 @@
 </div>
 
 <style>
-.page { max-width:560px; margin:0 auto; padding:max(16px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)); }
+.dock{position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:560px;z-index:100;display:flex;padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--c-border);background:var(--c-surface);background:color-mix(in srgb,var(--c-surface) 92%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.dock button{flex:1;display:grid;justify-items:center;gap:3px;align-content:center;height:52px;font:600 11px var(--font);color:var(--c-text2);cursor:pointer;border:none;background:none;border-radius:16px}
+.dock button[aria-current]{background:color-mix(in srgb,var(--c-accent) 15%,var(--c-surface));color:color-mix(in srgb,var(--c-accent) 52%,var(--c-text))}
+.dock button[aria-current] svg{stroke-width:2.2}
+.addrow input{scroll-margin-bottom:110px}
+
+.page { max-width:560px; margin:0 auto; padding:max(16px, env(safe-area-inset-top)) 16px calc(94px + env(safe-area-inset-bottom,0px)); }
 header { display:flex; align-items:center; justify-content:space-between; padding:6px 0 14px; }
 .brand { font-size:20px; font-weight:700; letter-spacing:-0.5px; color:var(--c-text); display:flex; align-items:center; gap:7px; }
 .build { font-size:11px; font-weight:500; color:var(--c-text3); letter-spacing:0; }

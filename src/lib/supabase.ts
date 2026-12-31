@@ -146,3 +146,21 @@ export async function setKinder(token:string,code:string,owned:boolean) {
   });
   if (rows?.length!==1 || rows[0].owned!==owned) throw new Error('Modification non enregistrée');
 }
+
+export type Sale={id:string; name:string; price:number; sold:boolean};
+export async function listSales(token:string):Promise<Sale[]> {
+  const data=await req(token,'richnoob_sales?select=id,name,price,sold&order=sold.asc,created_at.desc');
+  if(!Array.isArray(data))throw Error();
+  return data.map(row=>({...row,price:Number(row.price)}));
+}
+export async function saveSale(token:string,id:string|null,patch:{name:string;price:number}|{sold:boolean}|null){
+  const path='richnoob_sales'+(id?'?id=eq.'+encodeURIComponent(id):'');
+  const data=await req(token,path,{method:!patch?'DELETE':id?'PATCH':'POST',
+    headers:{Prefer:'return=representation'},body:patch?JSON.stringify(patch):undefined});
+  if(data?.length!==1)throw Error();
+}
+export async function loadRules(token:string):Promise<import('./forecast').Rule[]> {
+  const data=await req(token,'richnoob_forecast_rules?select=name,title,kind,day,amount,start_ym');
+  if(!Array.isArray(data)||!data.length)throw Error();
+  return data.map(r=>({...r,amount:r.amount==null?null:Number(r.amount)}));
+}
