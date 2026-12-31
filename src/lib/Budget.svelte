@@ -14,9 +14,9 @@
 
   // Teintes des palettes enregistrées, dans l’ordre des six enveloppes.
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
-  const colors = [tone('light'), tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
+  const colors = ['#1f9d55', tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
 
-  const BUILD = 'V2.6';
+  const BUILD = 'V2.6.1';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -447,6 +447,8 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .sign.credit { border-color:var(--c-green); background:color-mix(in srgb, var(--c-green) 14%, transparent); color:var(--c-green); }
 .add { width:46px; border:none; border-radius:var(--r-md); background:var(--c-accent); color:var(--c-accent-fg); font-size:22px; font-weight:300; cursor:pointer; flex-shrink:0; }
 .add.credit { background:var(--c-green); color:#06130c; }
+:global([data-theme='light']) .sign.credit { --c-green:var(--c-accent); }
+:global([data-theme='light']) .add.credit { background:var(--c-accent); color:var(--c-accent-fg); }
 .add:disabled { opacity:.4; cursor:default; }
 .hint { font-size:12px; color:var(--c-green); padding:6px 2px 0; }
 .ramount.in { color:var(--c-green); }
