@@ -22,22 +22,23 @@
   async function load(){fail=false;try{rules=await loadRules(token)}catch{fail=true}}
   onMount(()=>{void load()});
   async function jump(d:typeof low){
-    expanded='';selected=months.findIndex(m=>m.ym===d.ym);focus=d.day;
+    expanded='';selected=months.findIndex(m=>m.ym===d.ym);focus=d.day; if(!changed(d))all=true;
     await tick();
     const row=document.getElementById('forecast-day-'+d.day);
     row?.scrollIntoView({block:'center',behavior:'smooth'});
   }
-  const visible=$derived(month?.days.filter(d=>{
-    const turning=(d.cash<0)!==(d.previous<0);
-    const beforeDrop=d.cash>=0 && month.days[d.day]?.cash<0;
-    return all || d.items.length || turning || beforeDrop || [1,15,25,month.days.length].includes(d.day) || d===low || d===first || focus===d.day;
-  })??[]);
+  // Comparer les soldes en centimes, y compris au passage d'un mois au suivant.
+  function changed(d:typeof low){
+    const previous=d.day===1 ? days[days.indexOf(d)-1]?.cash : d.previous;
+    return d.cash!==(previous??d.previous);
+  }
+  const visible=$derived(month?.days.filter(d=>all||changed(d))??[]);
   let expanded=$state('');
   const signed=(n:number)=>(n>0?'+':'')+fmt(n);
   function transactions(i:number){
     const at=days.indexOf(visible[i]);
-    const next=visible[i+1]??days[at+1];
-    const start=next?at:days.indexOf(visible[i-1]);
+    const next=visible[i+1]??days.slice(at+1).find(d=>all||changed(d));
+    const start=next?at:at-1;
     const end=next?days.indexOf(next):at;
     const range=days.slice(start+1,end+1);
     const items=range.flatMap(day=>day.items);
@@ -122,6 +123,8 @@
             </td>
           </tr>
         {/if}
+      {:else}
+        <tr><td colspan="2" class="unchanged">Solde inchangé ce mois-ci</td></tr>
       {/each}
     </tbody>
   </table>
@@ -172,4 +175,5 @@
   .movement span{min-width:0;overflow-wrap:anywhere}
   .movement b{white-space:nowrap;font-weight:600;color:var(--c-text)}
   .movement .credit{color:var(--c-green)}
+  .unchanged{text-align:center;color:var(--c-text2)}
 </style>
