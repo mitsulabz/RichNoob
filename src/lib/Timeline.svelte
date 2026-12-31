@@ -16,7 +16,7 @@
   const x=(i:number)=>4+312*i/Math.max(1,days.length-1);
   const y=(v:number)=>6+82*(max-v)/(max-min);
   const fmt=(n:number)=> (n/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
-  const sign=(n:number)=>(n>0?'+':'')+fmt(n);
+  const fullMonth=$derived(month ? new Date(month.ym+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long'}) : '');
   const label=(s:string,long=false)=>new Date(s+'-01T12:00:00').toLocaleDateString('fr-FR',{month:long?'long':'short',year:long?'numeric':undefined});
   const date=(d:{day:number;ym:string})=>d.day+' '+label(d.ym);
   async function load(){fail=false;try{rules=await loadRules(token)}catch{fail=true}}
@@ -25,7 +25,7 @@
     selected=months.findIndex(m=>m.ym===d.ym);focus=d.day;
     await tick();
     const row=document.getElementById('forecast-day-'+d.day);
-    if(row instanceof HTMLDetailsElement){row.open=true;row.scrollIntoView({block:'center',behavior:'smooth'})}
+    row?.scrollIntoView({block:'center',behavior:'smooth'});
   }
 </script>
 
@@ -69,44 +69,34 @@
       </button>
     {/each}
   </div>
-  <div class="head"><b>Début du mois</b><b>{fmt(month.opening)}</b></div>
-  <div class="head"><span>Fin du mois</span><b class:negative={month.closing<0}>{fmt(month.closing)}</b></div>
-  <details class="method">
-    <summary>Hypothèses · {fmt(month.spread)} à répartir</summary>
-    <p>Solde estimé en fin de journée, comptes et espèces réunis, sans découvert ajouté. Les revenus habituels sont placés le 5, le crédit le 4, les autres prélèvements le 6 et la retraite le 28. La retraite du 28 est comptée une fois par mois. Les montants mensuels manquants sont repris du calendrier de référence. Un nouveau relevé « comptes » remplace le solde reporté.</p>
-    <p>Les achats sont comptés à leur date. Le reste des enveloppes est réparti sur les jours restants. Les réservations ne sont pas déduites deux fois. Seules les ventes saisies en rentrée dans Budget sont comptées.</p>
-    {#each month.plans as plan}
-      <div class="part"><span>{plan.title}</span><b>{fmt(plan.limit)}</b></div>
-    {/each}
-  </details>
-  <div class="head"><b>Jour par jour</b><button onclick={()=>all=!all}>{all?'Dates clés':'Tous les jours'}</button></div>
-  {#key month.ym}
-    {#each month.days as d}
-      {@const turning=d.cash<0 && d.previous>=0 || d.cash>=0 && d.previous<0}
-      {#if all||d.items.length||turning||d.day===1||d.day===month.days.length||d===low||focus===d.day}
-        <details id={'forecast-day-'+d.day} class="event" class:highlight={d.day===focus} open={focus===d.day}>
-          <summary>
-            <span class="day">{d.day}</span>
-            <span class="descr">{d.items.length===1?d.items[0].title:d.items.length?d.items.every(i=>i.value>0)?'Rentrées':d.items.every(i=>i.value<0)?'Paiements':d.items.length+' opérations':'Enveloppes'}<small>{sign(d.change)}</small></span>
-            <b class:negative={d.cash<0}>{fmt(d.cash)}</b>
-          </summary>
-          <div class="part"><span>Avant</span><b>{fmt(d.previous)}</b></div>
-          {#each d.items as item}<div class="part"><span>{item.title}{item.estimate?' · prévu':''}</span><b>{sign(item.value)}</b></div>{/each}
-          {#if d.variable}<div class="part"><span>Enveloppes du jour</span><b>{sign(-d.variable)}</b></div>{/if}
-        </details>
-      {/if}
-    {/each}
-  {/key}
-  <p>Simulation sur trois mois à partir du mois choisi dans Budget. Les dates clés masquent les jours sans opération particulière.</p>
+  <div class="head">
+    <b>{label(month.ym,true)}</b>
+    <button class="days-toggle" onclick={()=>{all=!all;focus=0}}>{all?'Dates clés':'Tous les jours'}</button>
+  </div>
+  <table aria-label={'Soldes estimés de '+label(month.ym,true)}>
+    <thead><tr><th scope="col">Date</th><th scope="col">Solde estimé</th></tr></thead>
+    <tbody>
+      {#each month.days as d}
+        {@const turning=(d.cash<0)!==(d.previous<0)}
+        {@const beforeDrop=d.cash>=0 && month.days[d.day]?.cash<0}
+        {#if all || d.items.length || turning || beforeDrop || [1,15,25,month.days.length].includes(d.day) || d===low || d===first || focus===d.day}
+          <tr id={'forecast-day-'+d.day} class:highlight={d.day===focus} class:important={d===first || d===low}>
+            <th scope="row">{d.day} {fullMonth}</th>
+            <td><span class="dot" class:loss={d.cash<0} aria-hidden="true"></span>{fmt(d.cash)}</td>
+          </tr>
+        {/if}
+      {/each}
+    </tbody>
+  </table>
 {:else}<p>Calcul des trois mois…</p>{/if}
 <style>
   h1{font-size:27px;letter-spacing:-.7px;margin:6px 0}
-  .period,p,.axis,.part,small,.method{color:var(--c-text2);font-size:13px;line-height:1.45}
+  .period,p,.axis{color:var(--c-text2);font-size:13px;line-height:1.45}
   p{margin:8px 0 14px}
   button{font:inherit;background:none;color:inherit;border:0;cursor:pointer;min-height:40px}
-  .panel,.event,.method{border:1px solid var(--c-border);border-radius:16px;background:var(--c-surface);padding:12px}
+  .panel{border:1px solid var(--c-border);border-radius:16px;background:var(--c-surface);padding:12px}
   .panel{margin-top:14px}
-  .lowest,.head,.part,.axis,.tabs,summary,.option{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .lowest,.head,.axis,.tabs,.option{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .lowest{width:100%;text-align:left;color:var(--c-text2);font-size:13px}
   .lowest span+span{font-size:24px}
   strong{display:block;color:var(--c-green);font-size:26px;margin:3px 0 6px;letter-spacing:-.6px}
@@ -122,15 +112,14 @@
   .tabs [aria-pressed=true]{background:var(--c-surface);box-shadow:0 2px 6px #0001}
   .head{margin:6px 1px;font-size:14px}
   .head button{font-size:13px;text-decoration:underline}
-  .method{margin:12px 0}
-  summary{cursor:pointer;list-style:none}
-  summary::-webkit-details-marker{display:none}
-  summary:after{content:'⌄';color:var(--c-text2)}
-  [open]>summary:after{transform:rotate(180deg)}
-  .event{margin-bottom:6px;font-size:14px; font-variant-numeric:tabular-nums}
-  .day{background:var(--c-surface2);padding:8px 0;text-align:center;border-radius:9px;min-width:32px;font-weight:bold}
-  .descr,.part span{flex:1;min-width:0;overflow-wrap:anywhere}
-  small{display:block;margin-top:2px}
-  .part{margin:7px 0}
-  .highlight{border-color:var(--c-accent)}
+  .head b:first-letter{text-transform:uppercase}
+  table{width:100%;border-collapse:collapse;font-size:clamp(14px,4vw,16px);font-variant-numeric:tabular-nums}
+  th,td{padding:12px 4px;text-align:left;border-bottom:1px solid var(--c-border)}
+  thead th{padding-top:6px;border-color:color-mix(in srgb,var(--c-text) 20%,var(--c-surface));font-size:14px}
+  th:last-child,td{text-align:right}
+  tbody th{font-weight:400}
+  .important th,.important td{font-weight:700}
+  .highlight{background:color-mix(in srgb,var(--c-accent) 14%,var(--c-surface))}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-green);margin-right:7px;vertical-align:1px}
+  .dot.loss{background:var(--c-red)}
 </style>
