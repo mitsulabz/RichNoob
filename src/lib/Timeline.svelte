@@ -39,7 +39,14 @@
     const next=visible[i+1]??days[at+1];
     const start=next?at:days.indexOf(visible[i-1]);
     const end=next?days.indexOf(next):at;
-    return days.slice(start+1,end+1).flatMap(day=>day.items);
+    const range=days.slice(start+1,end+1);
+    const items=range.flatMap(day=>day.items);
+    const variable=range.reduce((sum,d)=>sum+d.variable,0);
+    if(variable)items.push({title:'Dépenses estimées',value:-variable,estimate:true});
+    // Un nouveau relevé de comptes peut remplacer le solde de fin du mois précédent.
+    const reset=range.reduce((sum,d,i)=>sum+d.previous-(days[start+i]?.cash??d.previous),0);
+    if(reset)items.unshift({title:'Ajustement du solde initial',value:reset,estimate:false});
+    return items;
   }
   async function toggleDate(key:string,button:HTMLButtonElement){
     expanded=expanded===key?'':key;
