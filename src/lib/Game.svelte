@@ -10,7 +10,8 @@
   const month=(m:string)=>new Date(m+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   const now=$derived(new Date(today+'T12:00:00'));
   const current=$derived(ym===today.slice(0,7));
-  const stats=$derived(pace(now,budget,left,!current));
+  const planning=$derived(ym>today.slice(0,7));
+  const stats=$derived(planning?pace(new Date(ym+'-01T12:00:00'),budget,left):pace(now,budget,left,!current));
   const level=$derived(stats.level);
   const history=$derived(records(months,rows,today));
   const key=untrack(()=>'richnoob.play.1.'+user);
@@ -46,7 +47,7 @@
   let replique=$state('');
   let derniereHumeur:number|undefined;
   const mood=$derived(stats.mood);
-  const quote=$derived(!current?'Bilan de '+month(ym):!budget?'Fixe un budget pour lancer le mois !':replique);
+  const quote=$derived(planning?'Prévisions de '+month(ym):!current?'Bilan de '+month(ym):!budget?'Fixe un budget pour lancer le mois !':replique);
   const moodNames=['En panique','Inquiet','Serein','Ravi','Euphorique'];
   function talk(){
     if(!current||!budget)return;
@@ -62,7 +63,7 @@
     const date=now;
     if(!valid)return;
     untrack(()=>{
-      if(log.length && (!prev || prev.ym!==snapshot.ym) && book.last!==log[0].ym){
+      if(live && log.length && (!prev || prev.ym!==snapshot.ym) && book.last!==log[0].ym){
         say('Bilan de '+month(log[0].ym)+' disponible !');
       }
       if(prev?.ym!==snapshot.ym && prev){message=''}

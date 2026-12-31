@@ -10,7 +10,7 @@
     type Purchase,
   } from './supabase';
 
-  const BUILD = 'V2.3';
+  const BUILD = 'V2.4';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -45,7 +45,11 @@
   let rows=$state<Entry[]>([]);
   let loaded=$state('');
   let serial=0;
-  let ym = $state(ymOf(new Date()));
+  const lastMonth=$derived(thisYm>'2027-12'?thisYm:'2027-12');
+  const requestedMonth=new URL(location.href).searchParams.get('mois')??'';
+  let ym=$state(/^2027-(0[1-9]|1[0-2])$/.test(requestedMonth)?requestedMonth:ymOf(new Date()));
+  const planning=$derived(ym>thisYm);
+  const options=$derived([...new Set([ym,thisYm,...Array.from({length:12},(_,i)=>'2027-'+String(i+1).padStart(2,'0'))])].sort());
   let budget = $state<number | null>(null);
   let purchases = $state<Purchase[]>([]);
   let months = $state<{ ym: string; budget: number }[]>([]);
@@ -173,12 +177,21 @@
     return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
   });
 
+  function selectMonth(next:string) {
+    if(busy||next===ym||next>lastMonth)return;
+    loaded=''; ym=next; budget=null; purchases=[];
+    editBudget=false; budgetDraft=''; err='';
+    const url=new URL(location.href);
+    if(planning)url.searchParams.set('mois',next);
+    else url.searchParams.delete('mois');
+    window.history.replaceState(window.history.state,'',url);
+    load();
+  }
+
   function shiftMonth(delta: number) {
     const [y, m] = ym.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
-    loaded=""; ym = ymOf(d);
-    budget = null; purchases = [];
-    load();
+    selectMonth(ymOf(d));
   }
 
   async function saveBudget() {
@@ -283,18 +296,22 @@
     </div>
   {:else}
     <div class="monthbar">
-      <button class="icon" onclick={() => shiftMonth(-1)} aria-label="Mois précédent">‹</button>
-      <span class="month">{labelOf(ym)}</span>
-      <button class="icon" onclick={() => shiftMonth(1)} disabled={ym >= thisYm} aria-label="Mois suivant">›</button>
+      <button class="icon" disabled={busy} onclick={() => shiftMonth(-1)} aria-label="Mois précédent">‹</button>
+      <select class="month" aria-label="Choisir le mois" disabled={busy} value={ym} onchange={e=>selectMonth(e.currentTarget.value)}>
+        {#each options as option}
+          <option value={option}>{labelOf(option)}</option>
+        {/each}
+      </select>
+      <button class="icon" onclick={() => shiftMonth(1)} disabled={busy || ym >= lastMonth} aria-label="Mois suivant">›</button>
     </div>
 
     <div class="card hero">
       <Game {budget} {left} {ym} {today} {months} {rows} {purchases} ready={loaded===ym} user={$session?.user.id??''}>
-      <div class="lab">Reste à dépenser</div>
+      <div class="lab">{planning?'Solde prévisionnel':'Reste à dépenser'}</div>
       <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
       </Game>
       <div class="sub">
-        <span>{eur(spent)} dépensés{#if pot>0}&nbsp;({pct} %){/if}{#if income > 0}<span class="plus">&nbsp;· {eur(income)} reçus</span>{/if}</span>
+        <span>{eur(spent)} {planning?'prévus':'dépensés'}{#if pot>0}&nbsp;({pct} %){/if}{#if income > 0}<span class="plus">&nbsp;· {eur(income)} {planning?'attendus':'reçus'}</span>{/if}</span>
         {#if editBudget}
           <span class="binline">
             <input type="text" inputmode="decimal" bind:value={budgetDraft} placeholder="budget" />
@@ -309,11 +326,12 @@
       </div>
       {#if budget == null && prevBudget != null}
         <button class="reuse" onclick={() => { budgetDraft = prevBudget; saveBudget(); }} disabled={busy}>
-          Reprendre le budget du mois précédent ({eur(prevBudget)})
+          Reprendre le dernier budget défini ({eur(prevBudget)})
         </button>
       {/if}
     </div>
 
+    {#if planning}<div class="forecast">Les opérations prévues seront conservées en {labelOf(ym)}.</div>{/if}
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input class="nm" type="text" placeholder={credit ? 'Rentrée (ex : salaire)' : 'Dépense (ex : courses)'} bind:value={name} />
       <!-- le clavier numérique de l'iPhone n'a pas de signe moins : ce bouton tient ce rôle -->
@@ -396,14 +414,14 @@
       {/if}
     </div>
 
-    {#if months.length}
-      <div class="section-title">Mois précédents</div>
+    {#if months.some(m=>m.ym!==ym&&m.ym<=thisYm)}
+      <div class="section-title">Autres mois</div>
       <div class="list">
-        {#each months.filter((m) => m.ym !== ym).slice(0, 6) as m (m.ym)}
+        {#each months.filter((m) => m.ym !== ym && m.ym<=thisYm).slice(0, 6) as m (m.ym)}
           {@const dep = monthTotals[m.ym] ?? 0}
           {@const inc = monthIncomes[m.ym] ?? 0}
           {@const rest = m.budget + inc - dep}
-          <button class="row past" onclick={() => { loaded=""; ym = m.ym; budget=null; purchases=[]; load(); }}>
+          <button class="row past" disabled={busy} onclick={() => selectMonth(m.ym)}>
             <span class="rinfo">
               <span class="rname">{labelOf(m.ym)}</span>
               <span class="rsub">{eur(dep)} sur {eur(m.budget)}{#if inc > 0}{` · ${eur(inc)} reçus`}{/if}</span>
@@ -444,7 +462,8 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .icon { width:34px; height:34px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface); color:var(--c-text2); font-size:15px; cursor:pointer; font-family:var(--font); }
 .icon:disabled { opacity:.35; cursor:default; }
 .monthbar { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; }
-.month { font-size:15px; font-weight:600; color:var(--c-text); text-transform:capitalize; min-width:150px; text-align:center; }
+.forecast {text-align:center;color:var(--c-text2);font-size:12px;margin:10px 0}
+.month { font-family:inherit;background:var(--c-surface);border:1px solid var(--c-border);border-radius:10px;padding:7px 10px;font-size:16px; font-weight:600; color:var(--c-text); text-transform:capitalize; min-width:150px; text-align:center; }
 .card { background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-lg); padding:18px; }
 .hero { display:flex; flex-direction:column; gap:6px; padding:12px 16px; }
 .lab { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--c-text3); }
