@@ -62,7 +62,7 @@ export function project(history:Row[],rules:Rule[],from:string,_today:string,def
       // Its offset is a bookkeeping entry, while the new pension arrives this month.
       if(rule?.kind==='offset')continue;
       entered.add(key);
-      if(defer && rule?.kind==='manual' && ym>=from){debt+=cents(r.amount);continue}
+      if(defer && rule?.kind==='manual'){debt+=cents(r.amount);continue}
       const plan=plans.get(norm(r.name.split('/')[0]));
       let value=-cents(r.amount);
       if(plan){

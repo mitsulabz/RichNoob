@@ -36,3 +36,8 @@ assert.equal(simulate([...entries,row('Service/Test',20,'2027-01-13')])[0].closi
 assert.equal(simulate([...entries,row('Courses/Test',60,'2027-01-10')])[0].closing,-10000);
 assert.deepEqual(project([],[recurring],'2027-06','2027-06-01')[0].days.filter(d=>d.change).map(d=>d.day),[2,16,30]);
 console.log('Échéances et mois à trois passages validés');
+
+// Le report reste valable si la fenêtre de trois mois avance.
+const shifted=project(rows,rules,'2031-01','2031-01-01',true);
+assert.equal(shifted[0].opening,withDelay[0].closing);
+assert.equal(shifted[0].debt,5000);

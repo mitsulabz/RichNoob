@@ -3,7 +3,7 @@
   import {loadRules} from './supabase';
   import {project,monthAt,type Rule,type Row} from './forecast';
   let {history,today,ym,token}:{history:Row[];today:string;ym:string;token:string}=$props();
-  let rules=$state<Rule[]>([]), fail=$state(false), defer=$state(false), selected=$state(0), all=$state(false), focus=$state(0);
+  let rules=$state<Rule[]>([]), fail=$state(false), defer=$state(true), selected=$state(0), all=$state(false), focus=$state(0);
   const anchor=$derived(rules.map(r=>r.start_ym).sort()[0]||today.slice(0,7));
   const from=$derived([anchor,today.slice(0,7),ym].sort()[2]);
   const months=$derived(project(history,rules,from,today,defer));
@@ -78,8 +78,8 @@
       <button class="warning" onclick={()=>jump(first)}>Solde négatif dès le {date(first)} · {fmt(first.cash)} ›</button>
     {:else}<p>Solde positif ou nul sur les trois mois.</p>{/if}
   </div>
-  <label class="option"><input type="checkbox" bind:checked={defer}/>Simuler le report des Loggias</label>
-  {#if defer}<p>{fmt(months[2].debt)} restent dus après ces trois mois. Aucun virement modifié.</p>{/if}
+  <label class="option"><input type="checkbox" bind:checked={defer} onchange={()=>{expanded='';focus=0}}/>charge des loggias pas payée jusqu'a nouvel ordre</label>
+  {#if defer && months[2].debt>0}<p>Loggias · {fmt(months[2].debt)} restent dus.</p>{/if}
   <div class="head"><b>Soldes de fin de mois</b></div>
   <div class="tabs">
     {#each months as m,i}
@@ -94,16 +94,18 @@
   </div>
   <table aria-label={'Soldes estimés de '+label(month.ym,true)}>
     <thead><tr><th scope="col">Date</th><th scope="col">Solde estimé</th></tr></thead>
-    <tbody>
-      {#each visible as d}
-        {@const key=d.ym+'-'+d.day}
-        {@const open=expanded===key}
+    {#each visible as d (d.ym+'-'+d.day)}
+      {@const key=d.ym+'-'+d.day}
+      {@const open=expanded===key}
+      <tbody class:opened={open}>
         <tr id={'forecast-day-'+d.day} class:highlight={d.day===focus} class:important={d===first || d===low}>
-          <th scope="row"><button class="date-link" aria-expanded={open} onclick={e=>toggleDate(key,e.currentTarget)}>{d.day} {fullMonth}<span aria-hidden="true"> ›</span></button></th>
+          <th scope="rowgroup">
+            <button class="date-link" aria-expanded={open} aria-controls={open?'entries-'+key:undefined} onclick={e=>toggleDate(key,e.currentTarget)}>{d.day} {fullMonth}<span aria-hidden="true"> ›</span></button>
+          </th>
           <td><span class="dot" class:loss={d.cash<0} aria-hidden="true"></span>{fmt(d.cash)}</td>
         </tr>
         {#if open}
-          <tr class="inline-detail">
+          <tr id={'entries-'+key} class="inline-detail">
             <td colspan="2">
               {#each transactions(d) as item}
                 <div class="movement">
@@ -116,10 +118,10 @@
             </td>
           </tr>
         {/if}
-      {:else}
-        <tr><td colspan="2" class="unchanged">Solde inchangé ce mois-ci</td></tr>
-      {/each}
-    </tbody>
+      </tbody>
+    {:else}
+      <tbody><tr><td colspan="2" class="unchanged">Solde inchangé ce mois-ci</td></tr></tbody>
+    {/each}
   </table>
 
 {:else}<p>Calcul des trois mois…</p>{/if}
@@ -169,4 +171,9 @@
   .movement b{white-space:nowrap;font-weight:600;color:var(--c-text)}
   .movement .credit{color:var(--c-green)}
   .unchanged{text-align:center;color:var(--c-text2)}
+  .opened{background:color-mix(in srgb,var(--c-accent) 7%,var(--c-surface))}
+  .opened tr:first-child>*{border-bottom:0}
+  .opened .inline-detail td{border-left:3px solid var(--c-accent);padding-bottom:5px}
+  .opened .date-link{font-weight:700}
+  .date-link[aria-expanded=true] span{display:inline-block;transform:rotate(90deg)}
 </style>
