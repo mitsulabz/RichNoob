@@ -35,17 +35,10 @@
   const visible=$derived(month?.days.filter(d=>all||changed(d))??[]);
   let expanded=$state('');
   const signed=(n:number)=>(n>0?'+':'')+fmt(n);
-  function transactions(i:number){
-    const at=days.indexOf(visible[i]);
-    const next=visible[i+1]??days.slice(at+1).find(d=>all||changed(d));
-    const start=next?at:at-1;
-    const end=next?days.indexOf(next):at;
-    const range=days.slice(start+1,end+1);
-    const items=range.flatMap(day=>day.items);
-    // Un nouveau relevé de comptes peut remplacer le solde de fin du mois précédent.
-    const reset=range.reduce((sum,d,i)=>sum+d.previous-(days[start+i]?.cash??d.previous),0);
-    if(reset)items.unshift({title:'Ajustement du solde initial',value:reset,estimate:false});
-    return items;
+  function transactions(day:typeof low){
+    const previous=day.day===1 ? days[days.indexOf(day)-1]?.cash : undefined;
+    if(previous===undefined || previous===day.previous)return day.items;
+    return [{title:'Ajustement du solde initial',value:day.previous-previous,estimate:false},...day.items];
   }
   async function toggleDate(key:string,button:HTMLButtonElement){
     expanded=expanded===key?'':key;
@@ -102,7 +95,7 @@
   <table aria-label={'Soldes estimés de '+label(month.ym,true)}>
     <thead><tr><th scope="col">Date</th><th scope="col">Solde estimé</th></tr></thead>
     <tbody>
-      {#each visible as d,i}
+      {#each visible as d}
         {@const key=d.ym+'-'+d.day}
         {@const open=expanded===key}
         <tr id={'forecast-day-'+d.day} class:highlight={d.day===focus} class:important={d===first || d===low}>
@@ -112,13 +105,13 @@
         {#if open}
           <tr class="inline-detail">
             <td colspan="2">
-              {#each transactions(i) as item}
+              {#each transactions(d) as item}
                 <div class="movement">
                   <span>{item.title}</span>
                   <b class:credit={item.value>0}>{signed(item.value)}</b>
                 </div>
               {:else}
-                <div class="movement">Aucune transaction sur cette période.</div>
+                <div class="movement">Aucune transaction ce jour-là.</div>
               {/each}
             </td>
           </tr>
