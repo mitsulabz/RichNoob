@@ -10,9 +10,13 @@
     type Purchase,
   } from './supabase';
 
-  import { envelopes, monthlyReserves, budgetLines, isHolder, splitName, type Line } from './budgetLines';
+  import { envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
 
-  const BUILD = 'V2.5.2';
+  // Teintes des palettes enregistrées, dans l’ordre des six enveloppes.
+  const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
+  const colors = [tone('light'), tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
+
+  const BUILD = 'V2.6';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -57,8 +61,6 @@
   let budget = $state<number | null>(null);
   let purchases = $state<Purchase[]>([]);
   let months = $state<{ ym: string; budget: number }[]>([]);
-  let monthTotals = $state<Record<string, number>>({});
-  let monthIncomes = $state<Record<string, number>>({});
   let profiles = $state<Record<string, string>>({});
   let allowed = $state(true);
   let err = $state('');
@@ -68,7 +70,6 @@
   let amount = $state<string | number>('');
   // sens de la ligne qu'on est en train de saisir : dépense (par défaut) ou rentrée
   let credit = $state(false);
-  let editBudget = $state(false);
   let budgetDraft = $state<string | number>('');
 
   const env = $derived(envelopes(purchases));
@@ -104,7 +105,6 @@
   // une rentrée vient s'ajouter à ce qu'il y a à dépenser ce mois-ci
   const pot = $derived((budget ?? 0) + income);
   const left = $derived((Math.round(pot*100) - Math.round(spent*100) - Math.round(env.reserved*100))/100);
-  const pct = $derived(pot > 0 ? Math.round((spent / pot) * 100) : 0);
   const prevBudget = $derived(months.find((m) => m.ym < ym)?.budget ?? null);
   const who = (p: Purchase) => {
     const mail = p.user_id ? profiles[p.user_id] : '';
@@ -125,7 +125,7 @@
   async function load(showErr = true, poll = false) {
     const next=todayIso();
     if(next!==today){
-      if(ym===thisYm&&!name&&!amount&&!editBudget)ym=next.slice(0,7);
+      if(ym===thisYm&&!name&&!amount&&!showSettings)ym=next.slice(0,7);
       today=next;
     }
     const requested=ym, request=++serial;
@@ -145,13 +145,6 @@
       budget=m.budget; purchases=p; months=ms; profiles=prof;
       const recent=partial?[...history.filter(r=>r.ym<requested),...entries]:entries;
       history=recent; loaded=requested;
-      const tot: Record<string, number> = {};
-      const inc: Record<string, number> = {};
-      for (const r of recent) {
-        if (r.amount < 0) inc[r.ym] = (inc[r.ym] ?? 0) - r.amount;
-        else tot[r.ym] = (tot[r.ym] ?? 0) + r.amount;
-      }
-      monthTotals = tot; monthIncomes = inc;
       err = '';
     } catch (e: unknown) {
       if (request===serial&&showErr) err = e instanceof Error ? e.message : 'Erreur de chargement';
@@ -171,7 +164,7 @@
   function selectMonth(next:string) {
     if(busy||next===ym||next>lastMonth)return;
     loaded=''; ym=next; budget=null; purchases=[];
-    editBudget=false; budgetDraft=''; err='';
+    budgetDraft=''; err='';
     const url=new URL(location.href);
     if(planning)url.searchParams.set('mois',next);
     else url.searchParams.delete('mois');
@@ -189,7 +182,7 @@
     const v = num(budgetDraft);
     if (!isFinite(v) || v < 0) { err = 'Montant invalide'; return; }
     busy = true;
-    try { await setBudget(await token(), ym, +v.toFixed(2)); budget = +v.toFixed(2); editBudget = false; err = ''; await load(); }
+    try { await setBudget(await token(), ym, +v.toFixed(2)); budget = +v.toFixed(2); showSettings = false; err = ''; await load(); }
     catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
     finally { busy = false; }
   }
@@ -220,7 +213,7 @@
 
   /* Supprimer dans une catégorie : on choisit les lignes à retirer plutôt que de tout
      effacer d'un bloc. Vider entièrement une catégorie retire aussi son marque-place. */
-  let showThemes = $state(false);
+  let showSettings = $state(false);
   // la déconnexion oblige à ressaisir le mot de passe : on confirme avant
   function signOut() {
     if (confirm('Se déconnecter ? Il faudra retaper ton mot de passe pour revenir.')) persistSession(null);
@@ -274,7 +267,7 @@
     </div>
     <div class="hactions">
       {#if allowed && $session}{#key $session.user.id}<Kinder user={$session.user.id} />{/key}{/if}
-      <button class="icon" onclick={() => (showThemes = true)} aria-label="Changer de couleurs">◑</button>
+      <button class="icon" onclick={() => { budgetDraft = String(budget ?? prevBudget ?? ''); showSettings = true; }} aria-label="Couleurs et budget du mois">◑</button>
       <button class="icon" onclick={signOut} aria-label="Se déconnecter">⎋</button>
     </div>
   </header>
@@ -298,36 +291,15 @@
 
     <div class="card hero">
       <Game {budget} {left} {ym} {today} {months} {rows} purchases={env.movements} ready={loaded===ym} user={$session?.user.id??''}>
-      <div class="lab">{planning?'Solde prévisionnel':'Reste à dépenser'}</div>
       <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
       </Game>
-      <div class="sub">
-        <span>{eur(spent)} {planning?'prévus':'dépensés'}{#if pot>0}&nbsp;({pct} %){/if}{#if income > 0}<span class="plus">&nbsp;· {eur(income)} {planning?'attendus':'reçus'}</span>{/if}</span>
-        {#if editBudget}
-          <span class="binline">
-            <input type="text" inputmode="decimal" bind:value={budgetDraft} placeholder="budget" />
-            <button class="mini" onclick={saveBudget} disabled={busy}>✓</button>
-            <button class="mini ghost" onclick={() => (editBudget = false)}>✕</button>
-          </span>
-        {:else}
-          <button class="budget-btn" onclick={() => { editBudget = true; budgetDraft = String(budget ?? prevBudget ?? ''); }}>
-            {budget == null ? 'définir le budget du mois' : `sur ${eur(budget)}`} ✎
-          </button>
-        {/if}
-      </div>
-      {#if budget == null && prevBudget != null}
-        <button class="reuse" onclick={() => { budgetDraft = prevBudget; saveBudget(); }} disabled={busy}>
-          Reprendre le dernier budget défini ({eur(prevBudget)})
-        </button>
-      {/if}
     </div>
 
-    {#if planning}<div class="forecast">Les opérations prévues seront conservées en {labelOf(ym)}.</div>{/if}
     {#if env.cards.length}
       <div class="envelopes">
         {#each env.cards as plan (plan.cat)}
           {@const balance=plan.limit-plan.used}
-          <button class="envelope" class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+plan.cat}>
+          <button class="envelope" style:--tone={colors[plan.rank] ?? 'var(--c-accent)'} class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+plan.cat}>
             <strong>{plan.cat} <span>＋</span></strong>
             <b>{eur(Math.abs(balance)/100)}</b>
             <small>{balance<0?'de dépassement': 'disponibles'} sur {eur(plan.limit/100)}</small>
@@ -335,7 +307,6 @@
           </button>
         {/each}
       </div>
-      <div class="reserved">{eur(env.reserved)} encore réservés hors portefeuille</div>
     {/if}
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input bind:this={nameInput} class="nm" type="text" placeholder={credit ? 'Rentrée (ex : salaire)' : 'Dépense (ex : courses)'} bind:value={name} />
@@ -376,9 +347,6 @@
       </div>
     {/if}
 
-    {@const nDep = purchases.filter((p) => !isHolder(p) && !isIn(p)).length}
-    {@const nInc = purchases.filter((p) => isIn(p)).length}
-    <div class="section-title">{nDep} dépense{nDep > 1 ? 's' : ''}{#if nInc}{` · ${nInc} rentrée${nInc > 1 ? 's' : ''}`}{/if}</div>
     <div class="list">
       {#each lines as l (l.kind === 'one' ? l.p.id : 'cat:' + l.cat.toLowerCase())}
         {#if l.kind === 'one'}
@@ -395,7 +363,6 @@
           <div class="row">
             <button class="rinfo cathead" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
               <span class="rname">{l.cat}<span class="chev" class:open>⌄</span></span>
-              <span class="rsub">{l.items.length} ligne{l.items.length > 1 ? 's' : ''}</span>
             </button>
             <span class="ramount" class:in={l.total < 0}>{signed(l.total)}</span>
             <button class="del" onclick={() => openDelete(l)} aria-label="Supprimer dans {l.cat}">✕</button>
@@ -423,39 +390,30 @@
       {/if}
     </div>
 
-    {#if months.some(m=>m.ym!==ym&&m.ym<=thisYm)}
-      <div class="section-title">Autres mois</div>
-      <div class="list">
-        {#each months.filter((m) => m.ym !== ym && m.ym<=thisYm).slice(0, 6) as m (m.ym)}
-          {@const dep = monthTotals[m.ym] ?? 0}
-          {@const inc = monthIncomes[m.ym] ?? 0}
-          {@const rest = m.budget + inc - dep - (reserves.get(m.ym) ?? 0)}
-          <button class="row past" disabled={busy} onclick={() => selectMonth(m.ym)}>
-            <span class="rinfo">
-              <span class="rname">{labelOf(m.ym)}</span>
-              <span class="rsub">{eur(dep)} sur {eur(m.budget)}{#if inc > 0}{` · ${eur(inc)} reçus`}{/if}</span>
-            </span>
-            <span class="ramount" style="color:{rest < 0 ? 'var(--c-red)' : 'var(--c-green)'}">{eur(rest)}</span>
-          </button>
-        {/each}
-      </div>
-    {/if}
   {/if}
 
-  {#if showThemes}
-    <button class="sheet-bg" aria-label="Fermer" onclick={() => (showThemes = false)}></button>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="Couleurs">
+  {#if showSettings}
+    <button class="sheet-bg" aria-label="Fermer" onclick={() => (showSettings = false)}></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Couleurs et budget du mois">
+      {#if allowed && loaded===ym}
+        <label class="sheet-title" for="month-budget">Budget de départ · {labelOf(ym)}</label>
+        <form class="binline" onsubmit={e=>{ e.preventDefault(); saveBudget(); }}>
+          <input id="month-budget" type="text" inputmode="decimal" bind:value={budgetDraft} placeholder="Montant en €" required />
+          <button class="mini" disabled={busy}>Enregistrer</button>
+        </form>
+        {#if err}<div class="err">{err}</div>{/if}
+      {/if}
       <div class="sheet-title">Couleurs</div>
       <div class="list">
         {#each THEMES as t (t.key)}
-          <button class="row theme" onclick={() => { theme.set(t.key); showThemes = false; }}>
+          <button class="row theme" onclick={() => { theme.set(t.key); showSettings = false; }}>
             <span class="swatch">{#each t.dots as d}<span class="dot" style="background:{d}"></span>{/each}</span>
             <span class="rinfo"><span class="rname">{t.label}</span></span>
             {#if $theme === t.key}<span class="ramount">✓</span>{/if}
           </button>
         {/each}
       </div>
-      <button class="linkbtn" onclick={() => (showThemes = false)}>Fermer</button>
+      <button class="linkbtn" onclick={() => (showSettings = false)}>Fermer</button>
     </div>
   {/if}
 </div>
@@ -471,21 +429,16 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .icon { width:34px; height:34px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface); color:var(--c-text2); font-size:15px; cursor:pointer; font-family:var(--font); }
 .icon:disabled { opacity:.35; cursor:default; }
 .monthbar { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; }
-.forecast {text-align:center;color:var(--c-text2);font-size:12px;margin:10px 0}
 .month { font-family:inherit;background:var(--c-surface);border:1px solid var(--c-border);border-radius:10px;padding:7px 10px;font-size:16px; font-weight:600; color:var(--c-text); text-transform:capitalize; min-width:150px; text-align:center; }
 .card { background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-lg); padding:18px; }
 .hero { display:flex; flex-direction:column; gap:6px; padding:12px 16px; }
-.lab { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--c-text3); }
-.hero .lab,.hero .big { text-align:center; }
+.hero .big { text-align:center; }
 .big { margin-top:-4px; overflow-wrap:anywhere; font-size:clamp(26px,8vw,40px); font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
-.sub { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; color:var(--c-text2); flex-wrap:wrap; }
-.budget-btn { border:none; background:none; color:var(--c-text2); font-size:13px; cursor:pointer; font-family:var(--font); text-decoration:underline; }
 .binline { display:flex; align-items:center; gap:6px; }
-.binline input { width:110px; padding:7px 9px; border:1px solid var(--c-border); border-radius:9px; background:var(--c-bg); color:var(--c-text); font-size:15px; text-align:right; font-family:var(--font); }
+.binline input { min-width:0; flex:1; padding:7px 9px; border:1px solid var(--c-border); border-radius:9px; background:var(--c-bg); color:var(--c-text); font-size:15px; text-align:right; font-family:var(--font); }
 .mini { border:none; border-radius:8px; background:var(--c-accent); color:var(--c-accent-fg); font-size:13px; font-weight:600; padding:7px 10px; cursor:pointer; font-family:var(--font); }
 .mini.ghost { background:var(--c-surface2); color:var(--c-text2); }
-.reuse { margin-top:4px; border:1px dashed var(--c-accent); border-radius:var(--r-md); background:transparent; color:var(--c-accent); font-size:13px; font-weight:600; padding:10px; cursor:pointer; font-family:var(--font); }
-.addrow { display:flex; gap:8px; margin:14px 0 4px; }
+.addrow { display:flex; gap:8px; margin:12px 0; }
 .addrow input { padding:12px; border:1px solid var(--c-border); border-radius:var(--r-md); background:var(--c-surface); color:var(--c-text); font-size:16px; font-family:var(--font); min-width:0; }
 .addrow input:focus { outline:none; border-color:var(--c-accent); }
 .nm { flex:1; }
@@ -496,22 +449,31 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .add.credit { background:var(--c-green); color:#06130c; }
 .add:disabled { opacity:.4; cursor:default; }
 .hint { font-size:12px; color:var(--c-green); padding:6px 2px 0; }
-.plus { color:var(--c-green); }
 .ramount.in { color:var(--c-green); }
-.section-title { font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.06em; color:var(--c-text3); margin:18px 0 8px; }
 .list { display:flex; flex-direction:column; gap:6px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }
-.envelopes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.envelope { background:var(--c-surface); border:1px solid var(--c-border); border-radius:var(--r-md); color:var(--c-text); text-align:left; font:inherit; padding:11px; display:grid; gap:4px; cursor:pointer; min-width:0; overflow-wrap:anywhere; }
-.envelope strong { font-size:13px; }
-.envelope span { float:right; color:var(--c-accent); }
+.envelopes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+.envelope {
+  --ink: color-mix(in srgb, var(--tone) 28%, var(--c-text));
+  --track: color-mix(in srgb, var(--tone) 24%, var(--c-surface));
+  background:var(--c-surface);
+  background:color-mix(in srgb, var(--tone) 17%, var(--c-surface));
+  border:1px solid var(--c-border);
+  border-color:color-mix(in srgb, var(--tone) 36%, var(--c-surface));
+  border-radius:var(--r-md); color:var(--c-text); text-align:left; font:inherit;
+  padding:9px 11px; display:grid; gap:3px; cursor:pointer; min-width:0; overflow-wrap:anywhere;
+}
+.envelope strong { font-size:13px; color:var(--ink); }
+.envelope span { float:right; font-size:15px; line-height:1; }
 .envelope b { font-size:18px; font-variant-numeric:tabular-nums; }
-.envelope small,.reserved { font-size:11px; color:var(--c-text2); }
-.reserved { text-align:center; margin:6px 0 10px; }
-.envelope progress { width:100%; min-width:0; height:6px; accent-color:var(--c-accent); }
-.envelope.over b { color:var(--c-red); }
-.envelope.over progress { accent-color:var(--c-red); }
-.row.past { cursor:pointer; }
+.envelope small { font-size:11px; color:color-mix(in srgb, var(--c-text) 85%, var(--c-surface)); }
+.envelope progress { appearance:none; border:none; width:100%; min-width:0; height:4px; background:var(--track); border-radius:5px; overflow:hidden; margin-top:3px; }
+.envelope progress::-webkit-progress-bar { background:var(--track); }
+.envelope progress::-webkit-progress-value { background:var(--fill); }
+.envelope progress::-moz-progress-bar { background:var(--fill); }
+.envelope { --fill:color-mix(in srgb,var(--tone) 70%,var(--c-text)); }
+.envelope.over { --fill:var(--c-red); border-color:var(--c-red); }
+.envelope.over b { color:color-mix(in srgb,var(--c-red) 60%,var(--c-text)); }
 .cathead { cursor:pointer; }
 .chev { display:inline-block; margin-left:7px; color:var(--c-text3); font-size:14px; line-height:1; transform:translateY(-1px); transition:transform .15s; }
 .chev.open { transform:translateY(-1px) rotate(180deg); }
@@ -530,7 +492,6 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .rinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; border:0; background:none; padding:0; text-align:left; font-family:var(--font); color:inherit; cursor:pointer; }
 .rname { font-size:14px; font-weight:500; color:var(--c-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rsub { font-size:11px; color:var(--c-text3); }
-.past .rname { text-transform:capitalize; }
 .ramount { font-size:15px; font-weight:600; color:var(--c-text); font-variant-numeric:tabular-nums; flex-shrink:0; }
 .del { width:30px; height:30px; border:none; border-radius:50%; background:var(--c-surface2); color:var(--c-text3); font-size:13px; cursor:pointer; flex-shrink:0; }
 .empty { text-align:center; color:var(--c-text3); font-size:13px; padding:26px 0; }
@@ -538,6 +499,12 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .notice { display:flex; flex-direction:column; gap:8px; }
 .caption { font-size:13px; color:var(--c-text2); line-height:1.5; }
 code { background:var(--c-surface2); border-radius:5px; padding:1px 5px; font-size:12px; }
+@media(max-height:800px){
+  .envelope { padding:7px 10px; gap:2px; }
+  .envelopes { gap:6px; margin-top:7px; }
+  .hero { padding-block:8px; }
+  .addrow { margin-top:8px; }
+}
 @media(max-height:700px){
   .page{padding-top:max(4px, env(safe-area-inset-top))}
   header{padding:3px 0 6px}

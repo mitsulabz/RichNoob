@@ -91,7 +91,7 @@ export function envelopes<T extends Row>(rows: T[]) {
   const reserved = [...plans.values()].reduce((sum,p) => sum + Math.max(0,p.limit-p.used),0);
   const cards = [...plans.entries()]
     .sort(([a],[b]) => cardRank(a) - cardRank(b))
-    .map(([,plan]) => plan);
+    .map(([key,plan]) => ({...plan, rank:cardRank(key)}));
   return {cards,find,movements,reserved:reserved/100};
 }
 

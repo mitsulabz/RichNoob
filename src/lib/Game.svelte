@@ -47,7 +47,7 @@
   let replique=$state('');
   let derniereHumeur:number|undefined;
   const mood=$derived(stats.mood);
-  const quote=$derived(planning?'Prévisions de '+month(ym):!current?'Bilan de '+month(ym):!budget?'Fixe un budget pour lancer le mois !':replique);
+  const quote=$derived(!current ? 'Bilan de '+month(ym) : budget ? replique : '');
   const moodNames=['En panique','Inquiet','Serein','Ravi','Euphorique'];
   function talk(){
     if(!current||!budget)return;
@@ -109,7 +109,9 @@
 
 {#if ready}
   <Noob {level} {left} active {mood} {shiny} onTap={talk}/>
+  {#if !planning && (message || quote)}
   <div class="speech" aria-live="polite">{#if current&&budget}<span aria-label={moodNames[mood+2]}>{['😰','😟','🙂','😄','🤩'][mood+2]}</span>&nbsp;{/if}{message||quote}</div>
+  {/if}
 {:else}
   <div class="speech">Ouverture du nid…</div>
 {/if}
