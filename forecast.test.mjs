@@ -41,3 +41,13 @@ console.log('Échéances et mois à trois passages validés');
 const shifted=project(rows,rules,'2031-01','2031-01-01',true);
 assert.equal(shifted[0].opening,withDelay[0].closing);
 assert.equal(shifted[0].debt,5000);
+
+const annual=project(entries,[recurring],'2027-01','2026-12-31',true,12);
+assert.equal(annual.length,12);
+assert.equal(annual.at(-1).ym,'2027-12');
+assert.equal(annual.flatMap(m=>m.days).length,365);
+for(let i=1;i<12;i++) assert.equal(annual[i].opening,annual[i-1].closing);
+const visits=annual.flatMap(m=>m.days.filter(d=>d.items.some(i=>i.title==='Service')));
+assert.equal(visits.length,26);
+for(const v of visits)assert.equal(new Date(v.ym+'-'+String(v.day).padStart(2,'0')+'T12:00:00').getDay(),3);
+console.log('Douze mois et reports validés');

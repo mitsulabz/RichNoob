@@ -9,13 +9,13 @@ export function monthAt(ym:string,n:number){
   const d=new Date(y,m-1+n,1);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 }
-export function project(history:Row[],rules:Rule[],from:string,_today:string,defer=false){
+export function project(history:Row[],rules:Rule[],from:string,_today:string,defer=false,horizon=3){
   const start=rules.map(r=>r.start_ym).sort()[0];
   if(!start || from<start)return [];
   const byName=new Map(rules.filter(r=>r.kind!=='envelope').map(r=>[norm(r.name),r]));
   let cash=0, debt=0;
   const months=[];
-  for(let ym=start;ym<=monthAt(from,2);ym=monthAt(ym,1)){
+  for(let ym=start;ym<=monthAt(from,horizon-1);ym=monthAt(ym,1)){
     const [y,m]=ym.split('-').map(Number);
     const length=new Date(y,m,0).getDate();
     const rows=history.filter(r=>r.ym===ym);

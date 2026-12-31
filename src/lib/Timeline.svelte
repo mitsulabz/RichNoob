@@ -1,12 +1,19 @@
 <script lang="ts">
   import {onMount,tick} from 'svelte';
   import {loadRules} from './supabase';
-  import {project,monthAt,type Rule,type Row} from './forecast';
+  import {project,type Rule,type Row} from './forecast';
   let {history,today,ym,token}:{history:Row[];today:string;ym:string;token:string}=$props();
   let rules=$state<Rule[]>([]), fail=$state(false), defer=$state(true), selected=$state(0), all=$state(false), focus=$state(0);
   const anchor=$derived(rules.map(r=>r.start_ym).sort()[0]||today.slice(0,7));
-  const from=$derived([anchor,today.slice(0,7),ym].sort()[2]);
-  const months=$derived(project(history,rules,from,today,defer));
+  const target=$derived(ym<anchor ? anchor : ym);
+  const from=$derived(target.slice(0,4)+'-01');
+  const months=$derived(project(history,rules,from,today,defer,12));
+  $effect(()=>{
+    const initial=target;
+    selected=Number(initial.slice(5))-1;
+    expanded='';
+    focus=0;
+  });
   const month=$derived(months[selected]);
   const days=$derived(months.flatMap(m=>m.days));
   const low=$derived(days.reduce((a,b)=>a.cash<=b.cash?a:b,days[0]));
@@ -52,13 +59,13 @@
 {#if fail}
   <button onclick={load}>Prévisions indisponibles · Réessayer</button>
 {:else if month}
-  <div class="period">{label(from,true)} – {label(monthAt(from,2),true)}</div>
+  <div class="period">Janvier – décembre {from.slice(0,4)}</div>
   <div class="panel">
     <button class="lowest" onclick={()=>jump(low)}>
       <span>Point bas · {date(low)}<strong class:negative={low.cash<0}>{fmt(low.cash)}</strong></span>
       <span aria-hidden="true">›</span>
     </button>
-    <svg viewBox="0 0 320 96" role="img" aria-label="Solde quotidien estimé sur trois mois">
+    <svg viewBox="0 0 320 96" role="img" aria-label="Solde quotidien estimé sur l’année">
       <defs>
         <linearGradient id="cashline" x1="0%" x2="0%" y1="0%" y2="100%" gradientUnits="userSpaceOnUse">
           <stop offset={y(0)/96} stop-color="var(--c-green)"/>
@@ -66,20 +73,21 @@
         </linearGradient>
       </defs>
       <line x1="2" x2="318" y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".4" stroke-dasharray="3 4"/>
+      <rect x={x(days.indexOf(month.days[0]))} y="0" width={312*month.days.length/days.length} height="95" fill="var(--c-accent)" opacity=".12"/>
       {#each months.slice(1) as m}
         {@const pos=x(days.indexOf(m.days[0]))}
         <line x1={pos} x2={pos} y1="0" y2="95" stroke="currentColor" opacity=".14"/>
       {/each}
-      <polyline points={days.map((d,i)=>x(i)+','+y(d.cash)).join(' ')} fill="none" stroke="url(#cashline)" stroke-linejoin="round" stroke-width="2.4"/>
+      <polyline points={days.map((d,i)=>x(i)+','+y(d.cash)).join(' ')} fill="none" stroke="url(#cashline)" stroke-linejoin="round" stroke-width="1.7"/>
       <circle cx={x(days.indexOf(low))} cy={y(low.cash)} r="4" fill={low.cash<0?'var(--c-red)':'var(--c-green)'}/>
     </svg>
-    <div class="axis">{#each months as m}<span>{label(m.ym)}</span>{/each}</div>
+    <div class="axis">{#each months as m}<span class:chosen={month.ym===m.ym}>{label(m.ym)[0].toUpperCase()}</span>{/each}</div>
     {#if first}
       <button class="warning" onclick={()=>jump(first)}>Solde négatif dès le {date(first)} · {fmt(first.cash)} ›</button>
-    {:else}<p>Solde positif ou nul sur les trois mois.</p>{/if}
+    {:else}<p>Solde positif ou nul sur l’année.</p>{/if}
   </div>
   <label class="option"><input type="checkbox" bind:checked={defer} onchange={()=>{expanded='';focus=0}}/>charge des loggias pas payée jusqu'a nouvel ordre</label>
-  {#if defer && months[2].debt>0}<p>Loggias · {fmt(months[2].debt)} restent dus.</p>{/if}
+  {#if defer && month.debt>0}<p>Loggias · {fmt(month.debt)} restent dus fin {label(month.ym)}</p>{/if}
   <div class="head"><b>Soldes de fin de mois</b></div>
   <div class="tabs">
     {#each months as m,i}
@@ -138,14 +146,14 @@
   strong{display:block;color:var(--c-green);font-size:26px;margin:3px 0 6px;letter-spacing:-.6px}
   .negative{color:var(--c-red)}
   svg{display:block;width:100%;max-height:144px}
-  .axis span{flex:1;text-align:center}
+  .axis{gap:0}.axis span{flex:1;text-align:center;font-size:11px}.axis .chosen{color:var(--c-text);font-weight:800}
   .warning{background:color-mix(in srgb,var(--c-red) 11%,var(--c-surface));font-size:13px;font-weight:600;margin-top:8px;border-radius:10px;width:100%}
   .option{justify-content:flex-start;min-height:46px;font-size:14px;cursor:pointer}
   input{width:21px;height:21px;accent-color:var(--c-accent)}
-  .tabs{gap:4px;padding:4px;border-radius:14px;background:var(--c-surface2);margin:4px 0 12px}
+  .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--c-surface2);margin:4px 0 12px}
   .tabs button{flex:1;min-width:0;font-size:13px;padding:8px 0;border-radius:11px;text-transform:capitalize}
-  .tabs b{display:block;margin-top:4px;font-size:clamp(11px,3.2vw,15px);overflow-wrap:anywhere}
-  .tabs [aria-pressed=true]{background:var(--c-surface);box-shadow:0 2px 6px #0001}
+  .tabs b{display:block;margin-top:4px;font-size:clamp(11px,3.25vw,15px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .tabs [aria-pressed=true]{outline:1.5px solid var(--c-accent);background:var(--c-surface);box-shadow:0 2px 6px #0001}
   .head{margin:6px 1px;font-size:14px}
   .head button{font-size:13px;text-decoration:underline}
   .head b:first-letter{text-transform:uppercase}
