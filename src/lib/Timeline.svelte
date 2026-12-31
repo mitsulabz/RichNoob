@@ -152,11 +152,9 @@
   .highlight{background:color-mix(in srgb,var(--c-accent) 14%,var(--c-surface))}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-green);margin-right:7px;vertical-align:1px}
   .dot.loss{background:var(--c-red)}
-  tbody tr{position:relative}
   tbody th{padding-block:0}
   .date-link{font:inherit;text-align:left;min-height:44px}
   .date-link span{margin-left:5px;color:var(--c-text2)}
-  .date-link::after{content:'';position:absolute;inset:0}
   :global(body:has(dialog.detail[open])),:global(html:has(dialog.detail[open])){overflow:hidden}
   .detail{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:560px;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:22px 22px 0 0;background:var(--c-bg);color:var(--c-text);padding:0 16px calc(22px + env(safe-area-inset-bottom,0px));font-size:14px;font-variant-numeric:tabular-nums}
   .detail::backdrop{background:#08071899}
