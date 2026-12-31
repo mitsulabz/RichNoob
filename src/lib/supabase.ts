@@ -133,3 +133,16 @@ export async function loadProfiles(token: string): Promise<Record<string, string
     return out;
   } catch { return {}; }
 }
+
+export type KinderRow = {code:string; owned:boolean};
+export async function loadKinder(token:string):Promise<KinderRow[]> {
+  const rows = await req(token,'richnoob_kinder?select=code,owned');
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Collection indisponible');
+  return rows;
+}
+export async function setKinder(token:string,code:string,owned:boolean) {
+  const rows = await req(token,'richnoob_kinder?code=eq.'+encodeURIComponent(code),{
+    method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({owned})
+  });
+  if (rows?.length!==1 || rows[0].owned!==owned) throw new Error('Modification non enregistrée');
+}

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { loadKinder, setKinder } from './supabase';
+  import { tick, onMount } from 'svelte';
   import egg from './kinder/egg.png';
 
-  let { user }: { user: string } = $props();
+  let { token }: { token:string } = $props();
   const images = import.meta.glob<string>('./kinder/*.webp', {eager:true,query:'?url',import:'default'});
   const series = [
     {label:'Classiques', pairs:[
@@ -23,7 +24,6 @@
   ].map(s => ({label:s.label, figures:s.pairs.flatMap(([film,a,x,b,y])=>[
     {film,code:a,name:x},{film,code:b,name:y}
   ])}));
-  const key = untrack(()=>'richnoob.kinder.disney.2026.'+user);
   let page:HTMLDialogElement;
   let list:HTMLDivElement;
   let owned=$state<string[]>([]);
@@ -36,23 +36,59 @@
   const missing=$derived(figures.length-count);
   const visible=$derived(figures.filter(f=>filter===0||owned.includes(f.code)===(filter===2)));
 
-  function read(){
-    try{
-      const data:unknown=JSON.parse(localStorage.getItem(key)??'[]');
-      if(Array.isArray(data)) owned=data.filter(v=>typeof v==='string');
-    }catch{failed=true}
+  const codes=series.flatMap(s=>s.figures.map(f=>f.code));
+  let status=$state<'loading'|'ready'>('loading');
+  let saving=$state(false);
+  let reading=false;
+  let revision=0;
+
+  async function sync(){
+    if(reading||saving||document.hidden)return;
+    reading=true;
+    const version=revision;
+    try {
+      const rows=await loadKinder(token);
+      if(version!==revision)return;
+      if(!codes.every(c=>rows.some(r=>r.code===c))) throw Error();
+      owned=rows.filter(r=>r.owned).map(r=>r.code);
+      status='ready';
+      failed=false;
+    } catch { if(version===revision) failed=true; }
+    finally { reading=false; }
   }
+  onMount(()=>{
+    const update=()=>{if(opened)void sync()};
+    const timer=setInterval(()=>{if(opened)void sync()},5000);
+    window.addEventListener('focus',update);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{
+      revision++;
+      clearInterval(timer);
+      window.removeEventListener('focus',update);
+      document.removeEventListener('visibilitychange',update);
+    };
+  });
   async function open(){
-    if(!failed) read();
     opened=true;
+    void sync();
     await tick();
     page.showModal();
     list.scrollTop=0;
   }
-  function toggle(code:string){
-    owned=owned.includes(code)?owned.filter(c=>c!==code):[...owned,code];
-    try{localStorage.setItem(key,JSON.stringify(owned));failed=false}
-    catch{failed=true}
+  async function toggle(code:string){
+    if(saving||status!=='ready')return;
+    saving=true;
+    revision++;
+    const before=owned;
+    const checked=!owned.includes(code);
+    owned=checked?[...owned,code]:owned.filter(c=>c!==code);
+    try {
+      await setKinder(token,code,checked);
+      failed=false;
+    } catch {
+      owned=before;
+      failed=true;
+    } finally { saving=false; }
   }
 </script>
 
@@ -62,7 +98,7 @@
 <dialog bind:this={page} aria-label="Collection Disney Playmobil" onclose={()=>opened=false}>
   <div class="top">
     <div class="title">
-      <div><small>Kinder Surprise</small><h2>Disney Playmobil</h2></div>
+      <div><small>Kinder Surprise · Quête commune</small><h2>Disney Playmobil</h2></div>
       <button class="close" aria-label="Revenir au budget" onclick={()=>page.close()}>✕</button>
     </div>
     <nav aria-label="Format des œufs">
@@ -70,6 +106,7 @@
         <button aria-pressed={i===active} onclick={()=>{active=i;list.scrollTop=0}}>{s.label} · {s.figures.length}</button>
       {/each}
     </nav>
+    {#if status==='ready'}
     <div class="score" aria-live="polite">
       <strong>{count} / {figures.length}</strong>
       <span>{missing===0?'Collection complète !':missing===1?'Il en manque une':missing+' manquantes'}</span>
@@ -80,15 +117,18 @@
         <button aria-pressed={i===filter} onclick={()=>{filter=i;list.scrollTop=0}}>{name}</button>
       {/each}
     </div>
-    {#if failed}<p role="alert">Sauvegarde indisponible sur cet appareil.</p>{/if}
+    {/if}
+    {#if failed}<p role="alert">Synchronisation interrompue. <button onclick={sync}>Réessayer</button></p>{/if}
   </div>
   <div class="list" bind:this={list}>
-    {#if opened}
+    {#if opened && status==='loading' && !failed}
+      <p role="status">Chargement de la quête commune…</p>
+    {:else if opened && status==='ready'}
       <div class="figures">
         {#each visible as f (f.code)}
           {@const checked=owned.includes(f.code)}
           <label class:checked>
-            <input type="checkbox" checked={checked} aria-label={f.name+' · '+f.code} onchange={()=>toggle(f.code)}/>
+            <input type="checkbox" disabled={saving} checked={checked} aria-label={f.name+' · '+f.code} onchange={()=>toggle(f.code)}/>
             <span class="code">{f.code}</span>
             <img class:maxi={active===1} src={images['./kinder/'+f.code+'.webp']} alt="" />
             <b>{f.name}</b>
@@ -98,11 +138,11 @@
       </div>
       {#if !visible.length}
         <div class="empty">
-          <b>{filter===1?'Tu les as toutes !':'Aucune figurine cochée.'}</b>
+          <b>{filter===1?'Vous les avez toutes !':'Aucune figurine cochée.'}</b>
           <button onclick={()=>filter=0}>Voir toute la série</button>
         </div>
       {/if}
-      <p>Touche une figurine pour la cocher ou la décocher.<br/>Ta collection est enregistrée sur cet appareil.</p>
+      <p>Chaque figurine cochée ou décochée met à jour la collection de tout le groupe.</p>
       <p>Visuels · <a href="https://www.kinder.com/fr/fr/xp/kinder-digital-catalogue/playmobil-disney" target="_blank" rel="noreferrer">Kinder</a> et <a href="https://www.collexstash.com/en/collections/kinder/kinder-maxi-disney-playmobil" target="_blank" rel="noreferrer">ColleX</a></p>
     {/if}
   </div>

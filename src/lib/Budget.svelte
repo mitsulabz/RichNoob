@@ -16,7 +16,7 @@
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
   const colors = ['#1f9d55', tone('rose'), tone('eclair'), tone('pluie'), tone('vif', 1), tone('dark')];
 
-  const BUILD = 'V2.6.5';
+  const BUILD = 'V2.7';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -266,7 +266,7 @@
       </button>
     </div>
     <div class="hactions">
-      {#if allowed && $session}{#key $session.user.id}<Kinder user={$session.user.id} />{/key}{/if}
+      {#if allowed && $session}{#key $session.user.id}<Kinder token={$session.access_token} />{/key}{/if}
       <button class="icon" onclick={() => { budgetDraft = String(budget ?? prevBudget ?? ''); showSettings = true; }} aria-label="Couleurs et budget du mois">◑</button>
       <button class="icon" onclick={signOut} aria-label="Se déconnecter">⎋</button>
     </div>
