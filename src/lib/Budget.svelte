@@ -28,7 +28,7 @@
     section=i;
     window.scrollTo(0,0);
   }
-  const BUILD = 'V3.9';
+  const BUILD = 'V3.10';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -118,6 +118,10 @@
   let openCats = $state<Record<string, boolean>>({});
   const toggleCat = (c: string) => (openCats = { ...openCats, [c.toLowerCase()]: !openCats[c.toLowerCase()] });
 
+  const loggias = $derived(ym === '2027-01' && loaded === ym
+    ? purchases.reduce((sum,p) => /^charges\/loggias\b/i.test(p.name)
+      ? sum + Math.round(p.amount * 100) : sum, 0)
+    : 0);
   const spent = $derived(purchases.reduce((s, p) => (p.amount > 0 ? s + p.amount : s), 0));
   const income = $derived(purchases.reduce((s, p) => (p.amount < 0 ? s - p.amount : s), 0));
   // une rentrée vient s'ajouter à ce qu'il y a à dépenser ce mois-ci
@@ -311,6 +315,9 @@
     <div class="card hero">
       <Game {budget} {left} {ym} {today} {months} {rows} purchases={env.movements} ready={loaded===ym} user={$session?.user.id??''}>
       <div class="big" style="color:{left < 0 ? 'var(--c-red)' : 'var(--c-accent)'}">{eur(left)}</div>
+      {#if loggias > 0}
+        <div class="loggias-note">dont {(loggias / 100).toLocaleString('fr-FR')} € de charges Loggias à faire traîner jusqu’en avril</div>
+      {/if}
       </Game>
     </div>
 
@@ -481,6 +488,7 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .card { background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-lg); padding:18px; }
 .hero { display:flex; flex-direction:column; gap:6px; padding:12px 16px; }
 .hero .big { text-align:center; }
+.loggias-note { text-align:center; text-wrap:balance; font-size:13px; line-height:1.35; color:var(--c-text2,var(--c-text)); }
 .big { margin-top:-4px; overflow-wrap:anywhere; font-size:clamp(34px,10.8vw,54px); font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
 .binline { display:flex; align-items:center; gap:6px; }
 .binline input { min-width:0; flex:1; padding:7px 9px; border:1px solid var(--c-border); border-radius:9px; background:var(--c-bg); color:var(--c-text); font-size:15px; text-align:right; font-family:var(--font); }
