@@ -12,7 +12,7 @@
     type Purchase,
   } from './supabase';
 
-  import { EXTRAS, envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
+  import { EXTRAS, EXTRAS_PREFIX, envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
 
   // Teintes des palettes enregistrées, dans l’ordre des six enveloppes.
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
@@ -28,7 +28,7 @@
     section=i;
     window.scrollTo(0,0);
   }
-  const BUILD = 'V3.6';
+  const BUILD = 'V3.7';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -321,7 +321,7 @@
           </button>
         {/each}
         <button class="envelope extras" style:--tone={colors[5]} disabled={busy}
-          onclick={()=>{credit=false;startPurchase(EXTRAS)}} aria-label="Saisir dans Trucs en plus">
+          onclick={()=>{credit=false;startPurchase(EXTRAS_PREFIX)}} aria-label="Saisir dans Trucs en plus">
           <strong>{EXTRAS} <span>＋</span></strong>
           <b>{eur(extrasTotal)}</b>
           <small>Dépensé ce mois-ci</small>

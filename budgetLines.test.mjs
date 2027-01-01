@@ -77,3 +77,7 @@ assert.equal(envelopes(miscRows).movements[0].amount,8.4);
 assert.equal(budgetLines([row('Taxi',42)])[0].total,42);
 assert.equal(budgetLines([row('Courses/Taxi',42)])[0].cat,'Courses');
 console.log('Trucs en plus validé');
+
+const groups=budgetLines([row('enplus/Taxi',10),row('EnPlus/Livre',5),row('Trucs en plus/Café',2),
+  row('Divers',3),row('voiture/BMW',25),row('clinique/Clinique',50)]);
+assert.deepEqual(groups.map(l=>[l.cat,l.total]),[['Trucs en plus',20],['voiture',25],['clinique',50]]);
