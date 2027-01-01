@@ -81,3 +81,16 @@ console.log('Trucs en plus validé');
 const groups=budgetLines([row('enplus/Taxi',10),row('EnPlus/Livre',5),row('Trucs en plus/Café',2),
   row('Divers',3),row('voiture/BMW',25),row('clinique/Clinique',50)]);
 assert.deepEqual(groups.map(l=>[l.cat,l.total]),[['Trucs en plus',20],['voiture',25],['clinique',50]]);
+
+import {categoryLabel,newPurchaseName} from './src/lib/budgetLines.ts';
+assert.equal(categoryLabel('épargne CE'),'Épargne CE');
+assert.equal(categoryLabel('voiture'),'Voiture');
+assert.equal(newPurchaseName(' Taxi '),'enplus/Taxi');
+assert.equal(newPurchaseName('enplus/Café'),'enplus/Café');
+assert.equal(newPurchaseName('voiture/BMW'),'voiture/BMW');
+assert.equal(newPurchaseName('Courses/'),'Courses/');
+assert.equal(newPurchaseName('Courses'),'enplus/Courses');
+assert.equal(newPurchaseName('a'.repeat(120)).length,120);
+const autoRows=[row(newPurchaseName('Taxi'),12),row(newPurchaseName('Remboursement'),-5)];
+assert.equal(budgetLines(autoRows)[0].total,7);
+assert.equal(envelopes(autoRows).reserved,0);

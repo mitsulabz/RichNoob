@@ -15,6 +15,15 @@ export const splitName = (n: string) => {
 export const isHolder = (p: Purchase) => p.amount === 0 && (limitOf(p) > 0 || (splitName(p.name).cat !== '' && !splitName(p.name).hasLabel));
 export const EXTRAS = 'Trucs en plus';
 export const EXTRAS_PREFIX = 'enplus';
+
+export const categoryLabel = (name:string) =>
+  name.charAt(0).toLocaleUpperCase('fr-FR') + name.slice(1);
+
+export function newPurchaseName(input:string) {
+  const name = input.trim();
+  if (!name) return '';
+  return (splitName(name).cat ? name : EXTRAS_PREFIX + '/' + name).slice(0,120);
+}
 export type Line = { kind: 'one'; p: Purchase }
   | { kind: 'cat'; cat: string; items: Purchase[]; holders: Purchase[]; total: number };
 // Les lignes arrivent par date de création décroissante. La première saisie

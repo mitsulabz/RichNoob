@@ -12,7 +12,7 @@
     type Purchase,
   } from './supabase';
 
-  import { EXTRAS, EXTRAS_PREFIX, envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
+  import { categoryLabel, newPurchaseName, EXTRAS, EXTRAS_PREFIX, envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
 
   // Teintes des palettes enregistrées, dans l’ordre des six enveloppes.
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
@@ -28,7 +28,7 @@
     section=i;
     window.scrollTo(0,0);
   }
-  const BUILD = 'V3.7';
+  const BUILD = 'V3.8';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -96,7 +96,7 @@
   }
   async function editLimit(cat:string, marker?:Purchase) {
     const current=env.find({name:cat,amount:0})?.limit;
-    const input=prompt('Budget de « '+cat+' » en € (0 pour retirer le budget)',current ? String(current/100) : '');
+    const input=prompt('Budget de « '+categoryLabel(cat)+' » en € (0 pour retirer le budget)',current ? String(current/100) : '');
     if(input===null || !input.trim())return;
     const value=num(input);
     if(!/^\d{1,6}([.,]\d{1,2})?$/.test(input.trim()) || cat.length>95){err='Montant ou nom de catégorie invalide';return;}
@@ -210,7 +210,7 @@
     const v = credit ? -v0 : v0;
     busy = true;
     try {
-      await addPurchase(await token(), { ym, name: name.trim().slice(0, 120), amount: +v.toFixed(2), at: ym === thisYm ? todayIso() : `${ym}-01` });
+      await addPurchase(await token(), { ym, name: newPurchaseName(name), amount: +v.toFixed(2), at: ym === thisYm ? todayIso() : `${ym}-01` });
       name = ''; amount = ''; credit = false; err = '';
       await load();
     } catch (e: unknown) { err = e instanceof Error ? e.message : 'Erreur'; }
@@ -242,8 +242,8 @@
     const ids = all ? [...l.items, ...l.holders].map((x) => x.id) : l.items.filter((x) => delSel[x.id]).map((x) => x.id);
     if (!ids.length) return;
     const msg = all
-      ? `Supprimer toute la catégorie « ${l.cat} » (${l.items.length} dépense${l.items.length > 1 ? 's' : ''}) ?`
-      : `Supprimer ${ids.length} dépense${ids.length > 1 ? 's' : ''} de « ${l.cat} » ?`;
+      ? `Supprimer toute la catégorie « ${categoryLabel(l.cat)} » (${l.items.length} dépense${l.items.length > 1 ? 's' : ''}) ?`
+      : `Supprimer ${ids.length} dépense${ids.length > 1 ? 's' : ''} de « ${categoryLabel(l.cat)} » ?`;
     if (!confirm(msg)) return;
     busy = true;
     try {
@@ -313,18 +313,18 @@
       <div class="envelopes">
         {#each env.cards as plan (plan.cat)}
           {@const balance=plan.limit-plan.used}
-          <button class="envelope" style:--tone={colors[plan.rank] ?? 'var(--c-accent)'} class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+plan.cat}>
-            <strong>{plan.cat} <span>＋</span></strong>
+          <button class="envelope" style:--tone={colors[plan.rank] ?? 'var(--c-accent)'} class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+categoryLabel(plan.cat)}>
+            <strong>{categoryLabel(plan.cat)} <span>＋</span></strong>
             <b>{eur(Math.abs(balance)/100)}</b>
             <small>{balance<0?'de dépassement': 'disponibles'} sur {eur(plan.limit/100)}</small>
-            <progress max={plan.limit} value={Math.max(0,plan.used)} aria-label={plan.cat}></progress>
+            <progress max={plan.limit} value={Math.max(0,plan.used)} aria-label={categoryLabel(plan.cat)}></progress>
           </button>
         {/each}
         <button class="envelope extras" style:--tone={colors[5]} disabled={busy}
           onclick={()=>{credit=false;startPurchase(EXTRAS_PREFIX)}} aria-label="Saisir dans Trucs en plus">
           <strong>{EXTRAS} <span>＋</span></strong>
-          <b>{eur(extrasTotal)}</b>
-          <small>Dépensé ce mois-ci</small>
+          <b>{eur(Math.abs(extrasTotal))}</b>
+          <small>{extrasTotal<0?'Reçu ce mois-ci':'Dépensé ce mois-ci'}</small>
         </button>
       </div>
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
@@ -343,7 +343,7 @@
     {#if delCat}
       <button class="sheet-bg" aria-label="Fermer" onclick={() => (delCat = null)}></button>
       <div class="sheet" role="dialog" aria-modal="true">
-        <div class="sheet-title">Supprimer dans « {delCat.cat} »</div>
+        <div class="sheet-title">Supprimer dans « {categoryLabel(delCat.cat)} »</div>
         <p class="caption">Coche ce que tu veux retirer, ou supprime toute la catégorie.</p>
         <div class="list">
           {#each delCat.items as p (p.id)}
@@ -381,10 +381,10 @@
           {@const open = !!openCats[l.cat.toLowerCase()]}
           <div class="row">
             <button class="rinfo cathead" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
-              <span class="rname">{l.cat}<span class="chev" class:open>⌄</span></span>
+              <span class="rname">{categoryLabel(l.cat)}<span class="chev" class:open>⌄</span></span>
             </button>
             <span class="ramount" class:in={l.total < 0}>{signed(l.total)}</span>
-            <button class="del" onclick={() => openDelete(l)} aria-label="Supprimer dans {l.cat}">✕</button>
+            <button class="del" onclick={() => openDelete(l)} aria-label="Supprimer dans {categoryLabel(l.cat)}">✕</button>
           </div>
           {#if open}
             {@const plan=env.find({name:l.cat,amount:0})}
