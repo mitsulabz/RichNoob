@@ -28,7 +28,7 @@
     section=i;
     window.scrollTo(0,0);
   }
-  const BUILD = 'V3.8';
+  const BUILD = 'V3.9';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -85,6 +85,10 @@
   let budgetDraft = $state<string | number>('');
 
   const env = $derived(envelopes(purchases));
+  const cardTones = $derived(new Map([
+    ...env.cards.map(plan => [plan.cat.toLowerCase(), colors[plan.rank] ?? 'var(--c-accent)'] as const),
+    [EXTRAS.toLowerCase(), colors[5] ?? 'var(--c-accent)'] as const
+  ]));
   const lines = $derived(budgetLines(purchases, env));
   const extras = $derived(lines.find(l=>l.kind==='cat' && l.cat===EXTRAS));
   const extrasTotal = $derived(extras?.kind==='cat' ? extras.total : 0);
@@ -313,14 +317,14 @@
       <div class="envelopes">
         {#each env.cards as plan (plan.cat)}
           {@const balance=plan.limit-plan.used}
-          <button class="envelope" style:--tone={colors[plan.rank] ?? 'var(--c-accent)'} class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+categoryLabel(plan.cat)}>
+          <button class="envelope" style:--tone={cardTones.get(plan.cat.toLowerCase())} class:over={balance<0} disabled={busy} onclick={()=>startPurchase(plan.cat)} aria-label={'Saisir dans '+categoryLabel(plan.cat)}>
             <strong>{categoryLabel(plan.cat)} <span>＋</span></strong>
             <b>{eur(Math.abs(balance)/100)}</b>
             <small>{balance<0?'de dépassement': 'disponibles'} sur {eur(plan.limit/100)}</small>
             <progress max={plan.limit} value={Math.max(0,plan.used)} aria-label={categoryLabel(plan.cat)}></progress>
           </button>
         {/each}
-        <button class="envelope extras" style:--tone={colors[5]} disabled={busy}
+        <button class="envelope extras" style:--tone={cardTones.get(EXTRAS.toLowerCase())} disabled={busy}
           onclick={()=>{credit=false;startPurchase(EXTRAS_PREFIX)}} aria-label="Saisir dans Trucs en plus">
           <strong>{EXTRAS} <span>＋</span></strong>
           <b>{eur(Math.abs(extrasTotal))}</b>
@@ -379,7 +383,8 @@
           </div>
         {:else}
           {@const open = !!openCats[l.cat.toLowerCase()]}
-          <div class="row">
+          {@const color = cardTones.get(l.cat.toLowerCase())}
+          <div class="row" class:tinted={!!color} style:--tone={color}>
             <button class="rinfo cathead" onclick={() => toggleCat(l.cat)} aria-expanded={open}>
               <span class="rname">{categoryLabel(l.cat)}<span class="chev" class:open>⌄</span></span>
             </button>
@@ -394,7 +399,7 @@
               </button>
             {/if}
             {#each l.items as p (p.id)}
-              <div class="row sub">
+              <div class="row sub" class:tinted={!!color} style:--tone={color}>
                 <button class="rinfo" onclick={() => rename(p)}>
                   <span class="rname">{splitName(p.name).label}</span>
                   <span class="rsub">{new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}{#if who(p)}{' · ' + who(p)}{/if}</span>
@@ -498,13 +503,15 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .list { display:flex; flex-direction:column; gap:6px; }
 .row { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--c-surface); border:0.5px solid var(--c-border); border-radius:var(--r-md); width:100%; text-align:left; font-family:var(--font); }
 .envelopes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
-.envelope {
+.envelope, .row.tinted {
   --ink: color-mix(in srgb, var(--tone) 28%, var(--c-text));
   --track: color-mix(in srgb, var(--tone) 24%, var(--c-surface));
   background:var(--c-surface);
   background:color-mix(in srgb, var(--tone) 17%, var(--c-surface));
   border:1px solid var(--c-border);
   border-color:color-mix(in srgb, var(--tone) 36%, var(--c-surface));
+}
+.envelope {
   border-radius:var(--r-md); color:var(--c-text); text-align:left; font:inherit;
   padding:9px 11px; display:grid; gap:3px; cursor:pointer; min-width:0; overflow-wrap:anywhere;
 }
@@ -535,6 +542,11 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .swatch .dot { width:13px; height:18px; border-radius:4px; }
 .linkbtn { border:none; background:none; color:var(--c-text3); font-size:13px; cursor:pointer; font-family:var(--font); padding:4px; }
 .row.sub { margin-left:18px; width:calc(100% - 18px); background:var(--c-bg); }
+.row.tinted .cathead .rname { color:var(--ink); font-weight:600; }
+.row.sub.tinted {
+  background:color-mix(in srgb, var(--tone) 9%, var(--c-surface));
+  border-inline-start:3px solid var(--tone);
+}
 .rinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; border:0; background:none; padding:0; text-align:left; font-family:var(--font); color:inherit; cursor:pointer; }
 .rname { font-size:14px; font-weight:500; color:var(--c-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rsub { font-size:11px; color:var(--c-text3); }
