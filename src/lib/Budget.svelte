@@ -12,7 +12,7 @@
     type Purchase,
   } from './supabase';
 
-  import { envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
+  import { EXTRAS, envelopes, monthlyReserves, budgetLines, splitName, type Line } from './budgetLines';
 
   // Teintes des palettes enregistrées, dans l’ordre des six enveloppes.
   const tone = (key: string, dot = 2) => THEMES.find(t => t.key === key)?.dots[dot];
@@ -28,7 +28,7 @@
     section=i;
     window.scrollTo(0,0);
   }
-  const BUILD = 'V3.5';
+  const BUILD = 'V3.6';
   /* Recharge la dernière version déployée : en app installée sur iPhone, il n'y a pas
      de bouton « recharger ». URL anti-cache + mise à jour d'un éventuel service worker. */
   async function hardReload() {
@@ -86,6 +86,8 @@
 
   const env = $derived(envelopes(purchases));
   const lines = $derived(budgetLines(purchases, env));
+  const extras = $derived(lines.find(l=>l.kind==='cat' && l.cat===EXTRAS));
+  const extrasTotal = $derived(extras?.kind==='cat' ? extras.total : 0);
   let nameInput = $state<HTMLInputElement>();
   function startPurchase(cat:string) {
     const label = name.includes('/') ? splitName(name).label : name;
@@ -308,7 +310,6 @@
       </Game>
     </div>
 
-    {#if env.cards.length}
       <div class="envelopes">
         {#each env.cards as plan (plan.cat)}
           {@const balance=plan.limit-plan.used}
@@ -319,8 +320,13 @@
             <progress max={plan.limit} value={Math.max(0,plan.used)} aria-label={plan.cat}></progress>
           </button>
         {/each}
+        <button class="envelope extras" style:--tone={colors[5]} disabled={busy}
+          onclick={()=>{credit=false;startPurchase(EXTRAS)}} aria-label="Saisir dans Trucs en plus">
+          <strong>{EXTRAS} <span>＋</span></strong>
+          <b>{eur(extrasTotal)}</b>
+          <small>Dépensé ce mois-ci</small>
+        </button>
       </div>
-    {/if}
     <form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input bind:this={nameInput} class="nm" type="text" placeholder={credit ? 'Rentrée (ex : salaire)' : 'Dépense (ex : courses)'} bind:value={name} />
       <!-- le clavier numérique de l'iPhone n'a pas de signe moins : ce bouton tient ce rôle -->
@@ -382,9 +388,11 @@
           </div>
           {#if open}
             {@const plan=env.find({name:l.cat,amount:0})}
-            <button class="mini ghost" disabled={busy} onclick={()=>editLimit(l.cat,plan?.marker)}>
-              {plan?'Modifier le budget de '+eur(plan.limit/100):'Définir un budget'}
-            </button>
+            {#if l.cat!==EXTRAS}
+              <button class="mini ghost" disabled={busy} onclick={()=>editLimit(l.cat,plan?.marker)}>
+                {plan?'Modifier le budget de '+eur(plan.limit/100):'Définir un budget'}
+              </button>
+            {/if}
             {#each l.items as p (p.id)}
               <div class="row sub">
                 <button class="rinfo" onclick={() => rename(p)}>
@@ -500,6 +508,7 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
   border-radius:var(--r-md); color:var(--c-text); text-align:left; font:inherit;
   padding:9px 11px; display:grid; gap:3px; cursor:pointer; min-width:0; overflow-wrap:anywhere;
 }
+.envelope.extras { align-content:start; }
 .envelope strong { font-size:13px; color:var(--ink); }
 .envelope span { float:right; font-size:15px; line-height:1; }
 .envelope b { font-size:18px; font-variant-numeric:tabular-nums; }

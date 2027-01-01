@@ -12,9 +12,9 @@ assert.deepEqual(after[1].items, [correction, initial[1]]);
 assert.equal(after[1].total, 0);
 const holder = row('courses/', 0);
 const mixed = budgetLines([row('courses/Pain'), row('Taxi'), holder, row('Cinéma')]);
-assert.deepEqual(names(mixed), ['Taxi', 'courses', 'Cinéma']);
-assert.deepEqual(mixed[1].holders, [holder]);
-assert.equal(mixed[1].items.length, 1);
+assert.deepEqual(names(mixed), ['courses', 'Trucs en plus']);
+assert.deepEqual(mixed[0].holders, [holder]);
+assert.equal(mixed[0].items.length, 1);
 assert.deepEqual(budgetLines([]), []);
 console.log('Ordre des catégories et des opérations validé');
 
@@ -65,3 +65,15 @@ assert.deepEqual(extra.movements.slice(0,2).map(p=>p.amount),[0,5]);
 assert.equal(envelopes(monthly).reserved,600);
 assert.equal(envelopes([row('Loisirs/@budget 10 EUR',0), ...january]).cards.at(-1).cat,'Loisirs');
 console.log('Ordre des six enveloppes validé');
+
+assert.deepEqual(mixed[1].items.map(p=>p.name),['Taxi','Cinéma']);
+const miscRows=[row('Taxi',8.4),row('Trucs en plus/Cadeau',12),row('Remboursement',-3),
+  row('Essence',20),row('Courses/Pain',2),row('Vide',0),...car,...limits];
+const misc=budgetLines(miscRows).find(l=>l.cat==='Trucs en plus');
+assert.equal(misc.total,20.4);
+assert.equal(misc.items.length,2);
+assert.equal(envelopes(miscRows).reserved,1628);
+assert.equal(envelopes(miscRows).movements[0].amount,8.4);
+assert.equal(budgetLines([row('Taxi',42)])[0].total,42);
+assert.equal(budgetLines([row('Courses/Taxi',42)])[0].cat,'Courses');
+console.log('Trucs en plus validé');

@@ -13,6 +13,7 @@ export const splitName = (n: string) => {
 
 // « prag/ » sans libellé ni montant : marque-place qui fait exister la catégorie vide
 export const isHolder = (p: Purchase) => p.amount === 0 && (limitOf(p) > 0 || (splitName(p.name).cat !== '' && !splitName(p.name).hasLabel));
+export const EXTRAS = 'Trucs en plus';
 export type Line = { kind: 'one'; p: Purchase }
   | { kind: 'cat'; cat: string; items: Purchase[]; holders: Purchase[]; total: number };
 // Les lignes arrivent par date de création décroissante. La première saisie
@@ -22,7 +23,10 @@ export function budgetLines(purchases: Purchase[], env = envelopes(purchases)): 
   const seen = new Map<string, Line & { kind: 'cat' }>();
   for (let i = purchases.length - 1; i >= 0; i--) {
     const p = purchases[i];
-    const cat = env.find(p)?.cat ?? splitName(p.name).cat;
+    // Regroupement visuel uniquement, sans réservation ni écriture supplémentaire.
+    const assigned = env.find(p)?.cat ?? splitName(p.name).cat;
+    const cat = assigned.toLowerCase() === EXTRAS.toLowerCase()
+      ? EXTRAS : assigned || (p.amount > 0 ? EXTRAS : '');
     if (!cat) { out.push({ kind: 'one', p }); continue; }
     const holder = isHolder(p);
     const key = cat.toLowerCase();
